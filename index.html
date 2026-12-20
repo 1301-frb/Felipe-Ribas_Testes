@@ -247,10 +247,10 @@ table.grid .mstart{border-left:2px solid var(--faint)}
   .bottom-nav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--surface);border-top:1px solid var(--border);padding:6px 4px calc(6px + env(safe-area-inset-bottom));justify-content:space-around}
   .bottom-nav{gap:2px}
   .bottom-nav button{flex:1;min-width:0;border:none;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:.66rem;color:var(--muted);padding:6px 0 4px;cursor:pointer;font-weight:600;border-radius:14px;position:relative;white-space:nowrap}
-  .bottom-nav button .ic{font-size:1.15rem;line-height:1;filter:grayscale(1);opacity:.55;transition:all .15s}
-  .bottom-nav button.active{color:var(--accent);background:var(--accent-soft);font-weight:800}
-  .bottom-nav button.active .ic{filter:none;opacity:1;transform:scale(1.15)}
-  .bottom-nav button.active::before{content:"";position:absolute;top:-7px;left:25%;right:25%;height:3px;border-radius:0 0 3px 3px;background:var(--accent)}
+  .bottom-nav button{border:2px solid transparent;margin:0 1px}
+  .bottom-nav button .ic{font-size:1.2rem;line-height:1;transition:transform .15s}
+  .bottom-nav button.active{color:#2563eb;background:color-mix(in srgb,#2563eb 10%,var(--surface));border-color:#2563eb;font-weight:800;box-shadow:0 2px 8px color-mix(in srgb,#2563eb 25%,transparent)}
+  .bottom-nav button.active .ic{transform:scale(1.15)}
   .ltable{display:none} .mlist{display:block}
   .kpi .value{font-size:1.2rem}
   .kpis{grid-template-columns:1fr 1fr}
