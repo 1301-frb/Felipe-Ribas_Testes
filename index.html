@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f46e5">
+<title>Fluxo de Caixa Diário</title>
+<!-- Para virar app (PWA): publique esta pasta com manifest.webmanifest, sw.js e os ícones (ver Ajustes > Usar como app) -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fluxo de Caixa">
+<!--
+  FLUXO DE CAIXA DIÁRIO — arquivo único (HTML + CSS + JS), funciona offline.
+  • Os dados ficam salvos automaticamente no navegador (localStorage).
+  • "Salvar HTML" gera uma cópia deste arquivo COM os seus dados dentro
+    (bloco <script id="app-state">), para abrir em outro computador/celular.
+  • Ao abrir, o app usa a versão mais recente entre a do navegador e a do arquivo.
+-->
+<style>
+:root{
+  --bg:#f5f6f8; --surface:#ffffff; --surface-2:#f9fafb; --text:#0f172a; --muted:#64748b; --faint:#94a3b8;
+  --border:#e4e7ec; --accent:#4f46e5; --accent-soft:#eef2ff; --in:#047857; --in-soft:#ecfdf5;
+  --out:#be123c; --out-soft:#fff1f2; --card:#b45309; --card-soft:#fffbeb; --prov:#6d28d9; --prov-soft:#f5f3ff;
+  --warn:#b45309; --past:#9aa3b2; --radius:14px; --shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06);
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+[data-theme="dark"]{
+  --bg:#0b0f17; --surface:#121826; --surface-2:#0f1521; --text:#e6e8ee; --muted:#9aa4b5; --faint:#6b7486;
+  --border:#232c3d; --accent:#8b93ff; --accent-soft:#1d2142; --in:#34d399; --in-soft:#0f2a22;
+  --out:#fb7185; --out-soft:#2e1520; --card:#fbbf24; --card-soft:#2b2210; --prov:#b79cff; --prov-soft:#221a3a;
+  --warn:#fbbf24; --past:#5d6677; --shadow:none;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent)}
+.muted{color:var(--muted)} .small{font-size:.85rem} .tiny{font-size:.75rem}
+.pos{color:var(--in)} .neg{color:var(--out)}
+
+/* ---------- Header ---------- */
+header.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+.top-in{max-width:1280px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.01em}
+.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#06b6d4);display:grid;place-items:center;color:#fff;font-weight:800}
+.today-pill{display:flex;flex-direction:column;line-height:1.15;padding:6px 12px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:.85rem}
+.today-pill small{font-weight:500;opacity:.8;font-size:.72rem}
+.spacer{flex:1}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--surface);padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:600;font-size:.9rem;box-shadow:var(--shadow);transition:background .15s,border-color .15s}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.ghost{background:transparent;box-shadow:none}
+.btn.danger{color:var(--out)}
+.btn.sm{padding:5px 10px;font-size:.8rem;border-radius:8px}
+.icon-btn{border:none;background:transparent;cursor:pointer;padding:6px;border-radius:8px;color:var(--muted)}
+.icon-btn:hover{background:var(--surface-2);color:var(--out)}
+.save-state{font-size:.75rem;color:var(--muted)}
+
+/* ---------- Tabs ---------- */
+nav.tabs{max-width:1280px;margin:0 auto;padding:0 20px;display:flex;gap:4px;overflow-x:auto}
+nav.tabs button{border:none;background:none;padding:10px 14px;border-bottom:2px solid transparent;cursor:pointer;color:var(--muted);font-weight:600;white-space:nowrap}
+nav.tabs button.active{color:var(--accent);border-color:var(--accent)}
+main{max-width:1280px;margin:0 auto;padding:20px 20px 120px}
+section.view{display:none} section.view.active{display:block}
+
+/* ---------- Cards / KPIs ---------- */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
+.card h2{font-size:1.05rem;margin:0 0 4px;letter-spacing:-.01em}
+.card h3{font-size:.95rem;margin:0 0 8px}
+.grid{display:grid;gap:14px}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:14px}
+.kpi .label{font-size:.78rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.kpi .value{font-size:1.45rem;font-weight:700;letter-spacing:-.02em;margin-top:2px}
+.kpi .sub{font-size:.78rem;color:var(--muted)}
+.banner{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--card-soft);border:1px solid color-mix(in srgb,var(--card) 35%,transparent);margin-bottom:14px;font-size:.9rem}
+details.help{margin:4px 0 12px;font-size:.88rem;color:var(--muted)}
+details.help summary{cursor:pointer;color:var(--accent);font-weight:600;list-style:none}
+details.help summary::before{content:"ⓘ  "}
+details.help[open] summary{margin-bottom:6px}
+details.help ul{margin:4px 0;padding-left:18px}
+.section-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 10px}
+.section-head h2{margin:0}
+
+/* ---------- Chart ---------- */
+#chart{position:relative;height:230px}
+#chart svg{display:block;width:100%;height:100%}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:.8rem;box-shadow:0 6px 20px rgba(0,0,0,.12);white-space:nowrap;transform:translate(-50%,-110%);display:none}
+
+/* ---------- Daily flow ---------- */
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0 10px}
+.toggle{display:inline-flex;align-items:center;gap:6px;font-size:.85rem;color:var(--muted);cursor:pointer}
+.month{margin-bottom:14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);overflow:hidden;box-shadow:var(--shadow)}
+.month > summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--surface-2);border-bottom:1px solid var(--border);flex-wrap:wrap}
+.month > summary::-webkit-details-marker{display:none}
+.month > summary .mname{font-weight:700;min-width:150px}
+.month > summary .chev{transition:transform .2s;color:var(--muted)}
+.month[open] > summary .chev{transform:rotate(90deg)}
+.badge{font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--surface);border:1px solid var(--border);color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.badge.now{background:var(--accent);color:#fff;border-color:var(--accent)}
+.mstats{display:flex;gap:16px;margin-left:auto;font-size:.85rem;flex-wrap:wrap}
+.drow{display:grid;grid-template-columns:96px 1fr 120px 120px 130px 110px;gap:10px;align-items:start;padding:9px 16px;border-bottom:1px solid var(--border)}
+.drow.head{font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;padding-top:8px;padding-bottom:8px;background:var(--surface)}
+.drow:last-child{border-bottom:none}
+.drow .d{font-weight:600}
+.drow .d small{display:block;color:var(--muted);font-weight:500;font-size:.75rem;text-transform:capitalize}
+.drow.past{color:var(--past);background:repeating-linear-gradient(135deg,transparent 0 10px,color-mix(in srgb,var(--past) 6%,transparent) 10px 11px)}
+.drow.past .chip{filter:grayscale(1);opacity:.75}
+.drow.past .num{color:var(--past)!important}
+.drow.today{background:var(--accent-soft);box-shadow:inset 4px 0 0 var(--accent)}
+.drow.low .bal{color:var(--out)!important;font-weight:700}
+.drow .r{text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--surface-2);border-radius:999px;padding:2px 10px 2px 8px;font-size:.8rem;cursor:pointer;max-width:100%}
+.chip:hover{border-color:var(--accent)}
+.chip .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.chip .amt{font-weight:600}
+.chip.in .dot{background:var(--in)} .chip.out .dot{background:var(--out)} .chip.card .dot{background:var(--card)} .chip.prov .dot{background:var(--prov)} .chip.conc .dot{background:var(--accent)}
+.chip.edited{border-style:dashed}
+.tag-hist{font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--past);border:1px solid var(--past);border-radius:6px;padding:0 5px;margin-left:4px}
+.tag-today{font-size:.65rem;font-weight:700;text-transform:uppercase;color:#fff;background:var(--accent);border-radius:6px;padding:1px 6px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:9px;height:9px;border-radius:50%;display:inline-block}
+
+/* ---------- Editable tables ---------- */
+.ltable{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:var(--surface);box-shadow:var(--shadow)}
+.lrow{display:grid;grid-template-columns:110px minmax(170px,1.6fr) 110px 58px minmax(120px,1fr) 120px 58px 128px 128px 40px 64px;gap:8px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--border)}
+.lrow.head{background:var(--surface-2);font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;padding:9px 12px}
+.lrow.group{background:var(--surface-2);font-weight:700;font-size:.82rem;grid-template-columns:1fr auto auto;padding:8px 12px}
+.lrow.inactive{opacity:.5}
+.lrow input,.lrow select,.f input,.f select,.f textarea{width:100%;border:1px solid transparent;background:transparent;border-radius:8px;padding:6px 8px;min-width:0}
+.lrow input:hover,.lrow select:hover{border-color:var(--border)}
+.lrow input:focus,.lrow select:focus,.f input:focus,.f select:focus,.f textarea:focus{outline:none;border-color:var(--accent);background:var(--surface);box-shadow:0 0 0 3px var(--accent-soft)}
+.lrow .r input{text-align:right}
+.pct{font-size:.8rem;color:var(--muted);text-align:right}
+.mode-conta{color:var(--text)} .mode-cartao{color:var(--card);font-weight:600} .mode-provisao{color:var(--prov);font-weight:600}
+.f{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--muted);font-weight:600}
+.f input,.f select,.f textarea{border:1px solid var(--border);background:var(--surface);color:var(--text);font-weight:400;font-size:.95rem;padding:8px 10px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end}
+.hint{font-size:.82rem;color:var(--muted);margin-top:8px}
+.hint b{color:var(--text)}
+.sumgrid{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin:14px 0}
+.list{display:flex;flex-direction:column}
+.item{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 0;border-bottom:1px solid var(--border)}
+.item:last-child{border-bottom:none}
+.progress{height:6px;background:var(--surface-2);border-radius:99px;overflow:hidden;margin-top:6px;border:1px solid var(--border)}
+.progress i{display:block;height:100%;background:var(--card)}
+.two{grid-template-columns:1.2fr 1fr}
+table.simple{width:100%;border-collapse:collapse;font-size:.88rem}
+table.simple th{text-align:left;font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:8px 6px;border-bottom:1px solid var(--border)}
+table.simple td{padding:7px 6px;border-bottom:1px solid var(--border)}
+table.simple td.r,table.simple th.r{text-align:right}
+table.simple tr.past td{color:var(--past)}
+table.simple input{width:110px;text-align:right;border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:4px 8px}
+
+dialog{border:none;border-radius:18px;padding:0;background:var(--surface);color:var(--text);width:min(520px,94vw);box-shadow:0 24px 60px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(15,23,42,.45);backdrop-filter:blur(2px)}
+.dlg-h{padding:18px 20px 6px;font-weight:700;font-size:1.05rem}
+.dlg-b{padding:6px 20px 12px;display:flex;flex-direction:column;gap:12px}
+.dlg-f{padding:12px 20px 18px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:.9rem;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99}
+.toast.show{opacity:1}
+.ideas li{margin-bottom:8px}
+
+/* ---------- Planilha diária (linhas = despesas, colunas = dias) ---------- */
+.gwrap{overflow:auto;max-height:calc(100vh - 230px);border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow);overscroll-behavior:contain}
+table.grid{display:table;gap:0;border-collapse:separate;border-spacing:0;font-size:.8rem;min-width:100%}
+table.grid th,table.grid td{border-right:1px solid var(--border);border-bottom:1px solid var(--border);padding:4px 8px;white-space:nowrap;background:var(--surface)}
+table.grid td.v,table.grid thead tr.d th:not(.c1):not(.c2){width:88px;min-width:88px;max-width:88px}
+table.grid td.v{text-align:right;font-variant-numeric:tabular-nums;cursor:pointer}
+table.grid td.v:hover{outline:2px solid var(--accent);outline-offset:-2px}
+table.grid thead th{position:sticky;z-index:3;background:var(--surface-2);font-weight:700}
+table.grid thead tr.m th{top:0;height:30px;text-align:left;text-transform:none;font-size:.82rem}
+table.grid thead tr.d th{top:30px;text-align:center;font-size:.75rem;color:var(--muted)}
+table.grid thead tr.d th b{display:block;color:var(--text);font-size:.85rem}
+table.grid .c1{position:sticky;left:0;z-index:2;width:200px;min-width:200px;max-width:200px;overflow:hidden;text-overflow:ellipsis;text-align:left}
+table.grid .c2{position:sticky;left:200px;z-index:2;width:104px;min-width:104px;max-width:104px;text-align:right;font-variant-numeric:tabular-nums;box-shadow:2px 0 0 var(--border)}
+table.grid thead .c1,table.grid thead .c2{z-index:5}
+table.grid td.c1{cursor:pointer}
+table.grid td.c1:hover .nm{color:var(--accent);text-decoration:underline}
+table.grid td.c1 .cat{display:block;font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+table.grid tr.sec td{background:var(--surface-2);font-weight:700;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+table.grid tr.in td.v.has{color:var(--in);font-weight:600}
+table.grid tr.out td.v.has{color:var(--text)}
+table.grid tr.cartao td.v.has{color:var(--card);font-style:italic}
+table.grid tr.provisao td.v.has{color:var(--prov)}
+table.grid tr.fatura td{background:var(--card-soft)} table.grid tr.fatura td.v.has{color:var(--card);font-weight:700}
+table.grid tr.tot td{font-weight:700;background:var(--surface-2)}
+table.grid tr.tot.saldo td{background:var(--accent-soft);font-size:.85rem}
+table.grid tr.tot.saldo td.neg,table.grid td.low{color:var(--out)!important}
+table.grid tr.inactive td{color:var(--faint)!important}
+table.grid .msticky{position:sticky;left:316px;display:inline-block}
+table.grid td.edited{box-shadow:inset 0 -2px 0 var(--accent)}
+table.grid .we{background:color-mix(in srgb,var(--surface-2) 70%,var(--surface))}
+table.grid .past{color:var(--past)!important;background:repeating-linear-gradient(135deg,var(--surface) 0 8px,color-mix(in srgb,var(--past) 8%,var(--surface)) 8px 9px)}
+table.grid .past.has{font-style:normal}
+table.grid thead th.past{background:color-mix(in srgb,var(--past) 15%,var(--surface-2))}
+table.grid .tcol{box-shadow:inset 2px 0 0 var(--accent),inset -2px 0 0 var(--accent)}
+table.grid thead tr.d th.tcol,table.grid thead th.tcol{background:var(--accent);color:#fff} table.grid thead th.tcol b{color:#fff}
+table.grid .mstart{border-left:2px solid var(--faint)}
+.gbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+.gbar .mlabel{font-weight:700;min-width:150px;text-align:center}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface)}
+.seg button{border:none;background:none;padding:6px 12px;cursor:pointer;font-weight:600;font-size:.82rem;color:var(--muted)}
+.seg button.on{background:var(--accent);color:#fff}
+.planbox{border:1px solid var(--border);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--surface-2)}
+
+/* ---------- Mobile ---------- */
+.bottom-nav{display:none}
+@media (max-width: 860px){
+  html,body{font-size:15px}
+  .top-in{padding:10px 12px;gap:8px;flex-wrap:nowrap}
+  .today-pill{padding:5px 10px;font-size:.78rem}
+  .top-in .btn.primary{padding:7px 10px;font-size:.82rem}
+  .logo{width:30px;height:30px}
+  .brand .t{display:none}
+  nav.tabs{display:none}
+  main{padding:14px 12px 110px}
+  .bottom-nav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--surface);border-top:1px solid var(--border);padding:6px 4px calc(6px + env(safe-area-inset-bottom));justify-content:space-around}
+  .bottom-nav button{flex:1;border:none;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.68rem;color:var(--muted);padding:4px 0;cursor:pointer;font-weight:600}
+  .bottom-nav button .ic{font-size:1.15rem;line-height:1}
+  .bottom-nav button.active{color:var(--accent)}
+  .kpi .value{font-size:1.2rem}
+  .kpis{grid-template-columns:1fr 1fr}
+  .drow{grid-template-columns:56px minmax(0,1fr) max-content;grid-template-areas:"d chips bal" "d chips prov";padding:10px 12px;gap:4px 10px}
+  .drow.head{display:none}
+  .drow .d{grid-area:d} .drow .chipsw{grid-area:chips} .drow .bal{grid-area:bal} .drow .provc{grid-area:prov;font-size:.75rem}
+  .drow .inc,.drow .outc{display:none}
+  .month > summary .mstats{margin-left:0;width:100%;gap:10px;font-size:.8rem}
+  .lrow{grid-template-columns:1fr 1fr 1fr;padding:10px 12px;gap:4px 8px}
+  .lrow.head{display:none}
+  .lrow > *{position:relative}
+  .lrow [data-l]::before{content:attr(data-l);display:block;font-size:.65rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;padding-left:8px}
+  .lrow .c-name{grid-column:1 / span 2}
+  .lrow.group{grid-template-columns:1fr auto auto}
+  .two{grid-template-columns:1fr}
+  .save-state{display:none}
+  .gwrap{max-height:calc(100vh - 140px);max-height:calc(100dvh - 140px)}
+  .gbar{gap:6px} .gbar .toggle{font-size:.78rem}
+  table.grid{font-size:.76rem}
+  table.grid .c1{width:124px;min-width:124px;max-width:124px;white-space:normal;line-height:1.2;padding:4px 6px}
+  table.grid td.c1 .cat{font-size:.6rem}
+  table.grid td.v,table.grid thead tr.d th:not(.c1):not(.c2){width:76px;min-width:76px;max-width:76px;padding:4px 6px}
+  table.grid thead tr.m th{height:26px} table.grid thead tr.d th{top:26px}
+  table.grid .c2{display:none}
+  table.grid .msticky{left:130px}
+  .gbar .mlabel{min-width:120px}
+  #chart{height:190px}
+  .btn{padding:7px 10px}
+}
+@media print{ header.top,.bottom-nav,.toolbar,nav.tabs{display:none} .view{display:block!important} }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <div class="brand"><div class="logo">$</div><span class="t">Fluxo de Caixa Diário</span></div>
+    <div class="today-pill" id="todayPill" title="Data de hoje (do seu aparelho). Tudo antes dela vira histórico, em cinza."></div>
+    <div class="spacer"></div>
+    <span class="save-state" id="saveState"></span>
+    <button class="btn sm" id="installBtn" hidden title="Instalar como app neste aparelho">📲 Instalar</button>
+    <button class="btn ghost sm" id="themeBtn" title="Tema claro/escuro">🌓</button>
+    <button class="btn primary" id="saveHtmlBtn" title="Salvar uma cópia deste app com seus dados (abre a janela para escolher o local)">⬇ Salvar HTML</button>
+  </div>
+  <nav class="tabs" id="tabs"></nav>
+</header>
+
+<main>
+  <!-- ================= PLANILHA DIÁRIA ================= -->
+  <section class="view" id="v-planilha">
+    <div class="gbar">
+      <button class="btn sm" id="gPrev" title="Mês anterior">◀</button><span class="mlabel" id="gLabel"></span><button class="btn sm" id="gNext" title="Próximo mês">▶</button>
+      <div class="seg" id="gSpan"><button data-span="1">1 mês</button><button data-span="3">3 meses</button><button data-span="0">Período todo</button></div>
+      <button class="btn sm" id="gToday">Hoje</button>
+      <label class="toggle"><input type="checkbox" id="gHideZero"> Esconder linhas sem valor</label>
+      <label class="toggle"><input type="checkbox" id="gHideCols"> Esconder colunas sem valor</label>
+      <div class="spacer"></div>
+      <button class="btn sm" data-newline="in">＋ Entrada</button><button class="btn sm primary" data-newline="out">＋ Despesa</button>
+    </div>
+    <details class="help"><summary>Como usar a planilha diária</summary>
+      <ul>
+        <li>Igual à sua planilha, mas <b>cada coluna é um dia</b>. Linhas = entradas e despesas; no rodapé: total do dia, rendimento e o <b>saldo guardado</b> acumulado.</li>
+        <li><b>Clique no nome</b> de uma linha para editar tudo dela: valor, dia, tipo e a <b>forma</b> — "Todo mês" (valor fixo) ou <b>"Parcelado"</b> (você informa o <b>valor total</b> e em <b>quantas vezes</b>, ex.: IPVA em 3×).</li>
+        <li><b>Clique num valor</b> para mudar só aquele mês (data, valor ou pular). <b>Clique numa célula vazia</b> para lançar um gasto extra naquele dia, já ligado à linha.</li>
+        <li>Linhas de <span class="mode-cartao">cartão</span> aparecem em itálico no dia do vencimento só para referência: quem sai da conta é a linha <b>Fatura do cartão</b>, que soma tudo.</li>
+        <li><b>Esconder colunas sem valor</b> mostra só os dias com algum lançamento (e o dia de hoje), para ver o mês numa tela só.</li>
+        <li>Colunas antes de hoje ficam <b>cinza (histórico)</b>; a coluna de hoje fica destacada. Valores em R$.</li>
+      </ul>
+    </details>
+    <div class="gwrap" id="gwrap"></div>
+  </section>
+
+  <!-- ================= VISÃO DIÁRIA ================= -->
+  <section class="view" id="v-fluxo">
+    <div id="banner"></div>
+    <div class="grid kpis" id="kpis"></div>
+    <div class="card">
+      <div class="section-head"><h2>Saldo em conta, dia a dia</h2><span class="muted small">cinza = histórico · colorido = projeção</span></div>
+      <div id="chart"></div>
+    </div>
+    <div class="toolbar">
+      <label class="toggle"><input type="checkbox" id="onlyMov"> Só dias com movimento</label>
+      <button class="btn sm" id="goToday">↧ Ir para hoje</button>
+      <button class="btn sm" id="quickAdd">＋ Lançamento</button>
+      <button class="btn sm" id="quickConc">⟳ Atualizar saldo real</button>
+      <div class="spacer"></div>
+      <div class="legend"><span><i style="background:var(--in)"></i>Entrada</span><span><i style="background:var(--out)"></i>Saída conta</span><span><i style="background:var(--card)"></i>Cartão</span><span><i style="background:var(--prov)"></i>Provisão</span><span><i style="background:var(--accent)"></i>Conciliação</span></div>
+    </div>
+    <details class="help"><summary>Como ler esta tela</summary>
+      <ul>
+        <li><b>Cada linha é um dia.</b> As bolinhas mostram o que entra/sai naquele dia. <b>Clique em qualquer item</b> para mudar a data ou o valor só daquele mês (ou pular aquele mês) — fica com borda tracejada quando alterado.</li>
+        <li><b>Saldo</b> = saldo do dia anterior + entradas − saídas na conta. Ele parte sempre da sua última <b>conciliação</b> (o saldo real que você informa).</li>
+        <li><b>Fatura do cartão</b> aparece no dia do vencimento, somando os gastos de cartão do mês + parcelas de compras. Clique nela para ver o detalhe ou informar o valor real da fatura.</li>
+        <li><b>Caixinha</b> = dinheiro separado para provisões (IPVA, pneu, etc.). Ela não conta como saldo livre.</li>
+        <li>Dias <b>anteriores a hoje</b> ficam cinza e marcados como histórico. Meses passados ficam recolhidos.</li>
+      </ul>
+    </details>
+    <div id="days"></div>
+  </section>
+
+  <!-- ================= GASTOS MENSAIS ================= -->
+  <section class="view" id="v-gastos">
+    <div class="section-head"><h2>Entradas e gastos mensais</h2><div class="spacer"></div>
+      <button class="btn sm" data-addline="in">＋ Entrada</button><button class="btn sm primary" data-addline="out">＋ Gasto</button></div>
+    <details class="help"><summary>Como funciona (baseado na sua planilha)</summary>
+      <ul>
+        <li>Cada linha se repete <b>todo mês</b> no <b>dia</b> informado (coluna G da planilha). Dia 30/31 em mês curto vira o último dia do mês.</li>
+        <li><b>Tipo</b> define como o dinheiro sai: <span class="mode-conta">Conta</span> (pix/débito, sai no dia), <span class="mode-cartao">Cartão</span> (entra na fatura e sai no vencimento, dia <span class="js-due"></span>) ou <span class="mode-provisao">Provisão</span> (sai da conta e vai para a caixinha, para um gasto futuro).</li>
+        <li><b>De onde sai</b> é texto livre (coluna F), só para você saber a conta/cartão.</li>
+        <li><b>Início/Fim</b> (opcionais) limitam os meses: ex. financiamento que termina, assinatura que começa depois.</li>
+        <li>Se você lança compras ligadas a uma linha (aba Lançamentos), o app considera o <b>maior entre o previsto e o lançado</b>: o previsto é um teto/estimativa, e o que você já gastou é abatido dele.</li>
+        <li>Tudo salva sozinho ao sair do campo. Desmarque <b>Ativo</b> para manter a linha sem que ela entre na conta (ex.: Vale Alimentação).</li>
+      </ul>
+    </details>
+    <div class="grid kpis" id="lineKpis"></div>
+    <div class="ltable" id="linesTable"></div>
+    <datalist id="groupsList"></datalist>
+  </section>
+
+  <!-- ================= LANÇAMENTOS / CARTÃO ================= -->
+  <section class="view" id="v-lanc">
+    <div class="grid two">
+      <div class="card">
+        <h2>Novo lançamento / compra no cartão</h2>
+        <details class="help"><summary>Explicação</summary>
+          <ul>
+            <li><b>Cartão</b>: informe o valor total e a quantidade de parcelas. Cada parcela cai na fatura certa: compras <b>antes do dia <span class="js-close"></span></b> (fechamento) vencem no dia <span class="js-due"></span> do mesmo mês; a partir do fechamento, vão para a fatura do mês seguinte.</li>
+            <li><b>Linha correspondente</b>: escolha o gasto mensal (ex.: Combustível) para a compra abater do previsto daquela linha, sem contar em dobro. "Avulso" soma por fora.</li>
+            <li><b>Conta</b>: gasto/entrada pontual na data (parcelas &gt; 1 repete mês a mês, como um carnê).</li>
+            <li><b>Caixinha (provisão)</b>: uso do dinheiro guardado em provisão — não mexe no saldo da conta.</li>
+          </ul>
+        </details>
+        <div id="entryForm"></div>
+      </div>
+      <div class="card">
+        <h2>Faturas do cartão</h2>
+        <p class="muted small" style="margin-top:0">Fecha dia <b class="js-close"></b>, vence dia <b class="js-due"></b>. Melhor dia de compra: <b class="js-close"></b>. Se a fatura real vier diferente, digite o valor real — ele substitui a estimativa.</p>
+        <div id="invoices"></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <div class="section-head"><h2>Lançamentos</h2><span class="muted small" id="entryCount"></span><div class="spacer"></div>
+        <select id="entryFilter" class="btn sm"><option value="all">Todos</option><option value="open">Com parcelas futuras</option><option value="cartao">Só cartão</option><option value="conta">Só conta</option><option value="provisao">Só caixinha</option></select></div>
+      <div id="entries" class="list"></div>
+    </div>
+  </section>
+
+  <!-- ================= PROVISÕES ================= -->
+  <section class="view" id="v-prov">
+    <div class="section-head"><h2>Provisões (caixinha)</h2></div>
+    <details class="help"><summary>O que é e como usar</summary>
+      <ul>
+        <li>Provisão é guardar um pouco <b>todo mês</b> para um gasto que vem de uma vez (IPVA, pneus, seguro anual, férias, presentes de Natal).</li>
+        <li>Na aba <b>Gastos mensais</b>, marque o tipo da linha como <span class="mode-provisao">Provisão</span>: o valor sai da conta no dia e vai para a caixinha.</li>
+        <li>Quando o gasto acontecer, registre aqui um <b>uso</b> (data + valor). Ele sai da caixinha, não da conta.</li>
+        <li>Também dá para fazer uma provisão pontual (ex.: "Viagem julho") — crie uma linha de provisão com início/fim.</li>
+      </ul>
+    </details>
+    <div class="grid kpis" id="provKpis"></div>
+    <div class="grid two">
+      <div class="card"><h3>Linhas que alimentam a caixinha</h3><div id="provLines"></div></div>
+      <div class="card"><h3>Registrar uso da provisão</h3><div id="provForm"></div><h3 style="margin-top:16px">Usos registrados</h3><div id="provUses" class="list"></div></div>
+    </div>
+  </section>
+
+  <!-- ================= CONCILIAÇÃO ================= -->
+  <section class="view" id="v-conc">
+    <div class="section-head"><h2>Conciliação — saldo real</h2></div>
+    <details class="help"><summary>Por que conciliar</summary>
+      <ul>
+        <li>De vez em quando, abra o app do banco e informe aqui o <b>valor guardado real</b> (saldo da conta, e se quiser, da caixinha) ao <b>final</b> do dia escolhido.</li>
+        <li>A partir dessa data, toda a projeção recomeça desse valor real — a estimativa futura fica correta.</li>
+        <li>A coluna <b>Diferença</b> mostra quanto o real ficou acima/abaixo do previsto: diferenças negativas recorrentes = gastos que você não está registrando.</li>
+      </ul>
+    </details>
+    <div class="grid two">
+      <div class="card"><h3>Informar saldo real</h3><div id="concForm"></div></div>
+      <div class="card"><h3>Histórico de conciliações</h3><div id="concList"></div></div>
+    </div>
+  </section>
+
+  <!-- ================= AJUSTES & IDEIAS ================= -->
+  <section class="view" id="v-ajustes">
+    <div class="grid two">
+      <div class="card">
+        <h2>Ajustes</h2>
+        <div class="form-grid" id="settingsForm" style="margin-top:10px"></div>
+        <p class="hint">As datas da visão diária vão de <b>Início</b> até <b>Início + meses</b>. O alerta pinta de vermelho os dias em que o saldo previsto fica abaixo do mínimo.</p>
+        <h3 style="margin-top:18px">Dados</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn sm" id="exportJson">Exportar JSON</button>
+          <label class="btn sm">Importar (JSON ou HTML salvo)<input type="file" id="importJson" accept=".json,.html,.htm,application/json,text/html" hidden></label>
+          <button class="btn sm danger" id="resetData">Restaurar exemplo da planilha</button>
+        </div>
+        <p class="hint">Dica: no celular, salve o HTML no Drive/iCloud e abra pelo navegador. Os dados de cada aparelho ficam no navegador dele; para levar de um para outro, use "Salvar HTML" e abra o arquivo no outro aparelho.</p>
+      </div>
+      <div class="card" style="grid-column:1/-1;order:3" id="appHelp">
+        <h2>📱 Usar como app no celular (Android)</h2>
+        <p class="muted small" style="margin-top:4px">O app é um arquivo só. Para ter um <b>ícone na tela inicial</b> que abre em tela cheia e funciona sem internet, o Chrome precisa abrir o app por um <b>link</b> (https). Aberto como arquivo, ele funciona, mas o Android não cria ícone de app.</p>
+        <div class="grid two" style="margin-top:10px">
+          <div>
+            <h3>Opção A — recomendada: link + ícone de app</h3>
+            <ol class="small">
+              <li><b>Publique a pasta do app</b> (index.html, manifest.webmanifest, sw.js e ícones, ou seja, o arquivo <i>fluxo-caixa-app.zip</i>) em um lugar gratuito: <b>Netlify Drop</b> (app.netlify.com/drop, arraste o .zip) ou <b>GitHub Pages</b>. A pasta publicada <b>não leva seus dados</b>: eles ficam só no seu celular.</li>
+              <li>No celular, abra o link no <b>Chrome</b>.</li>
+              <li>Toque no menu <b>⋮</b> → <b>"Adicionar à tela inicial"</b> → <b>"Instalar"</b> (ou toque no botão <b>📲 Instalar</b> que aparece no topo do app).</li>
+              <li>Pronto: o ícone <b>Fluxo de Caixa</b> abre em tela cheia, como app, e funciona offline.</li>
+              <li>Para trazer os dados do computador: no PC use <b>Salvar HTML</b> ou <b>Exportar JSON</b>, mande o arquivo para o celular (Drive/WhatsApp) e, no app, <b>Ajustes → Importar</b>.</li>
+            </ol>
+          </div>
+          <div>
+            <h3>Opção B — sem publicar nada (só o arquivo)</h3>
+            <ol class="small">
+              <li>Toque em <b>Salvar HTML</b>; no Android ele vai para <b>Downloads</b>.</li>
+              <li>Abra o app <b>Arquivos</b> (Files by Google) → Downloads → toque no arquivo → <b>abrir com Chrome</b>.</li>
+              <li>Atalho: no app Arquivos, deixe a pasta como favorita, ou use um widget de atalho de arquivo do seu launcher.</li>
+              <li><b>Atenção:</b> nesse modo o Chrome guarda os dados por arquivo. Depois de mexer, toque em <b>Salvar HTML</b> e passe a abrir sempre o arquivo mais novo (ele já leva os dados dentro).</li>
+            </ol>
+            <h3 style="margin-top:12px">Cuidados com os dados</h3>
+            <ul class="small">
+              <li>Não use aba anônima e não limpe "dados de sites" do Chrome. Isso apaga o que está salvo no navegador.</li>
+              <li>Faça backup de vez em quando: <b>Exportar JSON</b> ou <b>Salvar HTML</b> no Drive.</li>
+              <li>Celular e computador <b>não sincronizam sozinhos</b>; escolha um aparelho "principal" e leve os dados com Importar.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="card ideas">
+        <h2>Comentários e ideias</h2>
+        <ul id="ideas"></ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="bottom-nav" id="bottomNav"></nav>
+<dialog id="dlg"><form method="dialog" id="dlgForm"><div class="dlg-h" id="dlgTitle"></div><div class="dlg-b" id="dlgBody"></div><div class="dlg-f" id="dlgFoot"></div></form></dialog>
+<div class="toast" id="toast"></div>
+
+<script id="app-state" type="application/json">null</script>
+<script>
+"use strict";
+/* ============================================================
+   0) Template pristino (para "Salvar HTML" gerar arquivo limpo)
+   ============================================================ */
+const PRISTINE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+const LS_KEY = 'fluxo-caixa-v1';
+
+/* ============================================================
+   1) Utilitários de data e dinheiro
+   ============================================================ */
+const pad = n => String(n).padStart(2, '0');
+const ymd = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+const P = s => { const [y, m, d] = s.split('-').map(Number); return { y, m, d }; };
+const dim = (y, m) => new Date(y, m, 0).getDate();
+const todayStr = () => { const t = new Date(); return ymd(t.getFullYear(), t.getMonth() + 1, t.getDate()); };
+const addMonthsKey = (key, k) => { let [y, m] = key.split('-').map(Number); m += k; y += Math.floor((m - 1) / 12); m = ((m - 1) % 12 + 12) % 12 + 1; return `${y}-${pad(m)}`; };
+const dateInMonth = (key, day) => { const [y, m] = key.split('-').map(Number); return ymd(y, m, Math.max(1, Math.min(+day || 1, dim(y, m)))); };
+const addDays = (s, n) => { const { y, m, d } = P(s); const dt = new Date(y, m - 1, d + n); return ymd(dt.getFullYear(), dt.getMonth() + 1, dt.getDate()); };
+const dow = s => { const { y, m, d } = P(s); return new Date(y, m - 1, d).getDay(); };
+const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const fmtD = s => { const { m, d } = P(s); return `${pad(d)}/${pad(m)}`; };
+const fmtDY = s => { const { y, m, d } = P(s); return `${pad(d)}/${pad(m)}/${y}`; };
+const monthName = key => { const [y, m] = key.split('-').map(Number); const s = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return s.charAt(0).toUpperCase() + s.slice(1); };
+const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const money = v => v == null || isNaN(v) ? '—' : BRL.format(v);
+const money0 = v => v == null || isNaN(v) ? '—' : BRL.format(Math.round(v)).replace(/,00$/, '');
+const toInput = v => (v == null || v === '' ? '' : (+v).toFixed(2).replace('.', ','));
+/* aceita "1.234,56", "1234,56", "1234.56", "R$ 1.234" */
+function parseMoney(s) {
+  if (typeof s === 'number') return s;
+  s = String(s || '').replace(/[R$\s]/g, '');
+  if (!s) return 0;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  const v = parseFloat(s); return isNaN(v) ? 0 : Math.round(v * 100) / 100;
+}
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const monthDiff = (a, b) => { const [ay, am] = a.split('-').map(Number), [by, bm] = b.split('-').map(Number); return (by - ay) * 12 + (bm - am); };
+const mShort = key => { const [y, m] = key.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '') + '/' + String(y).slice(2); };
+const num2 = v => (+v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const uid = () => Math.random().toString(36).slice(2, 9);
+const r2 = v => Math.round(v * 100) / 100;
+/* divide um total em n parcelas; a última absorve os centavos */
+function splitParcels(total, n) { const p = Math.floor(total / n * 100) / 100; const arr = Array(n).fill(p); arr[n - 1] = r2(total - p * (n - 1)); return arr; }
+
+/* ============================================================
+   2) Dados iniciais — vindos da aba "Custos Mensais" + colunas F e G
+   ============================================================ */
+/* saldo de compras já feitas no cartão (linha "Cartão Crédito" da aba Simplificado mensal) */
+function seedCardDebt() { return []; }
+function seed() {
+  const t = todayStr(); const mk = t.slice(0, 7);
+  const L = (kind, group, name, value, pay, mode, day, extra = {}) => ({ id: uid(), kind, group, name, value, pay, mode, day, start: '', end: '', active: true, ...extra });
+  return {
+    version: 1, savedAt: 0,
+    settings: { cardClose: 14, cardDue: 20, rangeStart: dateInMonth(mk, 1), months: 12, minAlert: 1000, weekendShift: false, onlyMov: true, theme: 'auto', yieldPct: 0.9, gridSpan: 1, gridMonth: '', gridHideZero: false, gridHideCols: false },
+    lines: [   // exemplo genérico: troque pelos seus valores (ou importe seu arquivo em Ajustes)
+      L('in', 'RENDA', 'Salário', 0, 'conta corrente', 'conta', 5),
+      L('out', 'MORADIA', 'Aluguel / financiamento', 0, 'pix', 'conta', 10),
+      L('out', 'CONTAS', 'Luz, água, internet', 0, 'débito', 'conta', 15),
+      L('out', 'ALIMENTAÇÃO', 'Mercado', 0, 'cartão', 'cartao', 20),
+      L('out', 'VEÍCULO', 'IPVA', 0, 'conta', 'conta', 20, { plan: 'parcelado', total: 0, n: 3, start: '' }),
+      L('out', 'LAZER', 'Diversos', 0, 'cartão', 'cartao', 20),
+    ],
+    entries: seedCardDebt(),
+    conc: [{ id: uid(), date: t, conta: 0, caixinha: '', note: 'Valor inicial — troque pelo seu saldo real' }],
+    overrides: {},       // "idLinha|AAAA-MM" -> {date, value, skip}
+    invoiceOverrides: {} // "AAAA-MM" -> valor real da fatura
+  };
+}
+
+/* ============================================================
+   3) Estado: carrega o mais recente entre arquivo e navegador
+   ============================================================ */
+let state;
+(function load() {
+  let fromFile = null, fromLS = null;
+  try { fromFile = JSON.parse(document.getElementById('app-state').textContent); } catch (e) { }
+  try { fromLS = JSON.parse(localStorage.getItem(LS_KEY)); } catch (e) { }
+  const pick = [fromFile, fromLS].filter(Boolean).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
+  state = pick || seed();
+  const s = seed();
+  state.settings = { ...s.settings, ...(state.settings || {}) };
+  for (const k of ['lines', 'entries', 'conc']) state[k] = state[k] || [];
+  state.overrides = state.overrides || {}; state.invoiceOverrides = state.invoiceOverrides || {};
+  state.migrations = state.migrations || [];
+  if (!state.migrations.includes('v2')) {   // versão 2: IPVA parcelado + faturas já comprometidas (da sua planilha)
+    if (!state.entries.some(e => e.seed === 'card-debt')) state.entries.push(...seedCardDebt());
+    state.migrations.push('v2');
+  }
+})();
+let saveTimer;
+function persist(msg) {
+  state.savedAt = Date.now();
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); document.getElementById('saveState').textContent = 'Salvo no navegador ✓ ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+  catch (e) { document.getElementById('saveState').textContent = 'Não foi possível salvar no navegador — use Salvar HTML'; }
+  if (msg) toast(msg);
+}
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(saveTimer); saveTimer = setTimeout(() => t.classList.remove('show'), 2200); }
+
+/* ============================================================
+   4) MOTOR: gera os eventos do período e calcula o saldo diário
+   ============================================================ */
+function shiftBusiness(s) { if (!state.settings.weekendShift) return s; while (dow(s) === 0 || dow(s) === 6) s = addDays(s, 1); return s; }
+/* mês (AAAA-MM) da fatura em que cai uma compra feita na data s */
+function invoiceMonthFor(s) {
+  const st = state.settings; let cm = s.slice(0, 7);
+  if (P(s).d >= st.cardClose) cm = addMonthsKey(cm, 1);           // comprou no dia do fechamento ou depois -> próxima fatura
+  return +st.cardDue > +st.cardClose ? cm : addMonthsKey(cm, 1);   // se vence antes do dia de fechamento, vence no mês seguinte
+}
+/* valor previsto de uma linha no mês M (null = não acontece nesse mês) */
+function lineBase(L, M) {
+  if (L.plan === 'parcelado') {
+    const n = Math.max(1, parseInt(L.n) || 1); if (!L.start) return null;
+    const k = monthDiff(L.start, M); if (k < 0 || k >= n) return null;
+    return splitParcels(+L.total || 0, n)[k];
+  }
+  if (L.start && M < L.start) return null; if (L.end && M > L.end) return null;
+  return +L.value || 0;
+}
+function rangeEnd() { const st = state.settings; return addDays(dateInMonth(addMonthsKey(st.rangeStart.slice(0, 7), +st.months || 12), 1), -1); }
+
+function compute() {
+  const st = state.settings, today = todayStr(), rEnd = rangeEnd();
+  const concs = [...state.conc].filter(c => c.date).sort((a, b) => a.date.localeCompare(b.date));
+  const calcStart = concs.length && concs[0].date < st.rangeStart ? concs[0].date : st.rangeStart;
+  const months = []; for (let k = calcStart.slice(0, 7); k <= rEnd.slice(0, 7); k = addMonthsKey(k, 1)) months.push(k);
+  const ev = {}; const push = (d, e) => { if (d < calcStart || d > rEnd) return; (ev[d] = ev[d] || []).push({ date: d, ...e }); };
+  const actual = {}; const invoices = {};
+  const addInv = (M, it) => (invoices[M] = invoices[M] || []).push(it);
+
+  // 4a) lançamentos (compras, parcelas, usos de caixinha)
+  for (const e of state.entries) {
+    if (!e.date) continue;
+    const n = Math.max(1, parseInt(e.n) || 1), parts = splitParcels(+e.value || 0, n), sign = e.kind === 'in' ? -1 : 1;
+    for (let k = 0; k < n; k++) {
+      const lab = e.desc + (n > 1 ? ` (${k + 1}/${n})` : '');
+      if (e.mode === 'cartao') {
+        const M = addMonthsKey(invoiceMonthFor(e.date), k);
+        addInv(M, { label: lab, amount: parts[k], kind: e.kind, ref: { t: 'entry', id: e.id } });
+        if (e.lineId) actual[e.lineId + '|' + M] = (actual[e.lineId + '|' + M] || 0) + sign * parts[k];
+      } else {
+        const d = k === 0 ? e.date : dateInMonth(addMonthsKey(e.date.slice(0, 7), k), P(e.date).d);
+        push(d, { label: lab, amount: parts[k], kind: e.kind, pool: e.mode === 'provisao' ? 'prov' : 'conta', cls: e.mode === 'provisao' ? 'prov' : e.kind, ref: { t: 'entry', id: e.id } });
+        if (e.lineId && e.mode === 'conta') actual[e.lineId + '|' + d.slice(0, 7)] = (actual[e.lineId + '|' + d.slice(0, 7)] || 0) + sign * parts[k];
+      }
+    }
+  }
+  // 4b) linhas mensais
+  for (const M of months) for (const L of state.lines) {
+    if (!L.active) continue;
+    const base = lineBase(L, M); if (base === null) continue;
+    const o = state.overrides[L.id + '|' + M] || {}; if (o.skip) continue;
+    const budget = o.value != null && o.value !== '' ? +o.value : base;
+    const act = actual[L.id + '|' + M] || 0;
+    const amt = L.kind === 'out' ? Math.max(0, r2(budget - act)) : budget;   // previsto é teto: abate o que já foi lançado
+    const edited = o.value != null || !!o.date;
+    if (L.mode === 'cartao') { if (amt > 0 || edited) addInv(M, { label: L.name, amount: amt, kind: L.kind, budget, act, edited, ref: { t: 'line', id: L.id, M } }); continue; }
+    if (amt === 0) continue;
+    const d = o.date || shiftBusiness(dateInMonth(M, L.day));
+    if (L.mode === 'provisao') push(d, { label: '→ Caixinha: ' + L.name, amount: amt, kind: 'out', pool: 'transfer', cls: 'prov', edited, budget, act, ref: { t: 'line', id: L.id, M } });
+    else push(d, { label: L.name, amount: amt, kind: L.kind, pool: 'conta', cls: L.kind, edited, budget, act, ref: { t: 'line', id: L.id, M } });
+  }
+  // 4c) faturas do cartão (no vencimento)
+  const invList = [];
+  const invMonths = new Set([...Object.keys(invoices), ...Object.keys(state.invoiceOverrides)]);
+  for (const M of [...invMonths].sort()) {
+    const items = invoices[M] || [];
+    const sum = r2(items.reduce((s, i) => s + (i.kind === 'in' ? -i.amount : i.amount), 0));
+    const ov = state.invoiceOverrides[M];
+    const total = ov != null && ov !== '' ? +ov : sum;
+    const d = shiftBusiness(dateInMonth(M, st.cardDue));
+    invList.push({ M, date: d, items, sum, total, overridden: ov != null && ov !== '' });
+    if (total !== 0) push(d, { label: 'Fatura do cartão', amount: total, kind: 'out', pool: 'conta', cls: 'card', edited: ov != null && ov !== '', ref: { t: 'invoice', M }, items });
+  }
+  // 4d) saldo dia a dia
+  const concBy = {}; for (const c of concs) concBy[c.date] = c;
+  let bal = concs.length ? null : 0, prov = 0; const rows = [];
+  for (let d = calcStart; d <= rEnd; d = addDays(d, 1)) {
+    const evs = (ev[d] || []).slice(); let inC = 0, outC = 0, dProv = 0;
+    for (const e of evs) {
+      if (e.pool === 'conta') e.kind === 'in' ? inC += e.amount : outC += e.amount;
+      else if (e.pool === 'transfer') { outC += e.amount; dProv += e.amount; }
+      else if (e.pool === 'prov') dProv += e.kind === 'in' ? e.amount : -e.amount;
+    }
+    if (bal !== null) bal = r2(bal + inC - outC);
+    prov = r2(prov + dProv);
+    // rendimento do valor guardado, creditado no último dia do mês (Ajustes > rendimento % a.m.)
+    if (bal > 0 && +st.yieldPct && addDays(d, 1).slice(8) === '01') {
+      const j = r2(bal * st.yieldPct / 100); bal = r2(bal + j); inC += j;
+      evs.push({ date: d, label: 'Rendimento ' + String(st.yieldPct).replace('.', ',') + '%', amount: j, kind: 'in', pool: 'none', cls: 'in', ref: { t: 'juros' } });
+    }
+    const c = concBy[d]; let diff = null, projected = bal;
+    if (c) { diff = bal === null ? null : r2(+c.conta - bal); bal = +c.conta || 0; if (c.caixinha !== '' && c.caixinha != null) prov = +c.caixinha; }
+    if (d >= st.rangeStart) rows.push({ date: d, evs, inC: r2(inC), outC: r2(outC), bal, prov, conc: c, diff, projected, past: d < today, today: d === today });
+    if (c) c._diff = diff, c._projected = projected;
+  }
+  return { rows, invList, today };
+}
+
+/* ============================================================
+   5) RENDER
+   ============================================================ */
+const TABS = [['planilha', 'Planilha diária', '📊'], ['fluxo', 'Visão diária', '📅'], ['gastos', 'Gastos mensais', '🧾'], ['lanc', 'Lançamentos & Cartão', '💳'], ['prov', 'Provisões', '🐷'], ['conc', 'Conciliação', '⚖️'], ['ajustes', 'Ajustes & Ideias', '⚙️']];
+let tab = (location.hash || '#planilha').slice(1); if (!TABS.some(t => t[0] === tab)) tab = 'planilha';
+let calc;
+function renderTabs() {
+  const mk = mobile => TABS.map(([k, n, ic]) => `<button data-tab="${k}" class="${k === tab ? 'active' : ''}">${mobile ? `<span class="ic">${ic}</span>${n.split(' ')[0]}` : n}</button>`).join('');
+  document.getElementById('tabs').innerHTML = mk(false);
+  document.getElementById('bottomNav').innerHTML = mk(true);
+  document.querySelectorAll('section.view').forEach(s => s.classList.toggle('active', s.id === 'v-' + tab));
+}
+function setTab(k) { if (k === 'planilha') gridScrollToday = true; tab = k; history.replaceState(null, '', '#' + k); renderTabs(); renderAll(); window.scrollTo(0, 0); }
+
+function renderAll(opts = {}) {
+  calc = compute();
+  applyTheme();
+  const now = new Date();
+  document.getElementById('todayPill').innerHTML = `Hoje · ${now.toLocaleDateString('pt-BR')}<small>${now.toLocaleDateString('pt-BR', { weekday: 'long' })}</small>`;
+  document.querySelectorAll('.js-close').forEach(e => e.textContent = state.settings.cardClose);
+  document.querySelectorAll('.js-due').forEach(e => e.textContent = state.settings.cardDue);
+  renderFluxo(); renderPlanilha();
+  if (!opts.keepLines) renderLines(); else renderLineKpis();
+  renderLanc(); renderProv(); renderConc(); renderSettings(); renderIdeas();
+}
+
+/* ---------- Visão diária ---------- */
+function rowAt(d) { return calc.rows.find(r => r.date === d); }
+function renderFluxo() {
+  const { rows, invList, today } = calc, st = state.settings;
+  const tr = rowAt(today);
+  const future = rows.filter(r => r.date >= today && r.bal !== null);
+  const minR = future.reduce((a, r) => !a || r.bal < a.bal ? r : a, null);
+  const eom = rowAt(addDays(dateInMonth(addMonthsKey(today.slice(0, 7), 1), 1), -1));
+  const in30 = rowAt(addDays(today, 30));
+  const nextInv = invList.find(i => i.date >= today && i.total);
+  const lastConc = [...state.conc].sort((a, b) => b.date.localeCompare(a.date))[0];
+  const kpi = (l, v, s, cls = '') => `<div class="card kpi"><div class="label">${l}</div><div class="value num ${cls}">${v}</div><div class="sub">${s}</div></div>`;
+  document.getElementById('kpis').innerHTML =
+    kpi('Saldo hoje (previsto)', money(tr?.bal), tr ? `caixinha: ${money(tr.prov)}` : 'fora do período', tr?.bal < 0 ? 'neg' : '') +
+    kpi('Fim do mês', money(eom?.bal), eom ? fmtDY(eom.date) : '—', eom?.bal < 0 ? 'neg' : '') +
+    kpi('Em 30 dias', money(in30?.bal), in30 ? fmtDY(in30.date) : '—', in30?.bal < 0 ? 'neg' : '') +
+    kpi('Menor saldo previsto', money(minR?.bal), minR ? `em ${fmtDY(minR.date)}` : '—', minR && minR.bal < st.minAlert ? 'neg' : '') +
+    kpi('Próxima fatura', money(nextInv?.total), nextInv ? `vence ${fmtDY(nextInv.date)}` : '—');
+  const ban = [];
+  if (!lastConc || (+lastConc.conta === 0 && state.conc.length === 1)) ban.push(`<div class="banner">⚠️ <div><b>Informe seu saldo real</b> para a projeção ficar certa. O saldo inicial está em R$ 0,00. <a href="#" data-goto="conc">Atualizar saldo real →</a></div></div>`);
+  else { const days = Math.round((new Date(today) - new Date(lastConc.date)) / 864e5); if (days > 15) ban.push(`<div class="banner">⏱️ <div>Última conciliação há <b>${days} dias</b> (${fmtDY(lastConc.date)}). Que tal atualizar o valor guardado? <a href="#" data-goto="conc">Conciliar →</a></div></div>`); }
+  if (minR && minR.bal < st.minAlert) ban.push(`<div class="banner">🔻 <div>O saldo previsto fica abaixo de ${money0(st.minAlert)} em <b>${fmtDY(minR.date)}</b> (${money(minR.bal)}). Veja o que vence perto dessa data.</div></div>`);
+  document.getElementById('banner').innerHTML = ban.join('');
+  document.getElementById('onlyMov').checked = !!st.onlyMov;
+  renderChart();
+
+  // agrupa por mês
+  const byM = {}; for (const r of rows) (byM[r.date.slice(0, 7)] = byM[r.date.slice(0, 7)] || []).push(r);
+  const curM = today.slice(0, 7); let html = '';
+  for (const M of Object.keys(byM)) {
+    const rs = byM[M], pastM = M < curM, isCur = M === curM;
+    const tin = rs.reduce((s, r) => s + r.inC, 0), tout = rs.reduce((s, r) => s + r.outC, 0), last = rs[rs.length - 1];
+    html += `<details class="month" ${pastM ? '' : 'open'} data-m="${M}"><summary><span class="chev">▶</span><span class="mname">${monthName(M)}</span>${pastM ? '<span class="badge">histórico</span>' : ''}${isCur ? '<span class="badge now">mês atual</span>' : ''}
+      <span class="mstats"><span>Entradas <b class="num pos">${money(tin)}</b></span><span>Saídas <b class="num neg">${money(tout)}</b></span><span>Saldo final <b class="num ${last.bal < 0 ? 'neg' : ''}">${money(last.bal)}</b></span></span></summary>
+      <div class="drow head"><div>Dia</div><div>Movimentos (clique para editar)</div><div class="r">Entradas</div><div class="r">Saídas</div><div class="r">Saldo conta</div><div class="r">Caixinha</div></div>`;
+    for (const r of rs) {
+      if (st.onlyMov && !r.evs.length && !r.conc && !r.today && !(P(r.date).d === 1)) continue;
+      const chips = r.evs.map((e, i) => {
+        const sign = e.kind === 'in' && e.pool !== 'transfer' ? '+' : '−';
+        return `<span class="chip ${e.cls} ${e.edited ? 'edited' : ''}" data-ev="${r.date}|${i}" title="${esc(e.label)}${e.budget != null && e.act ? ` · previsto ${money(e.budget)}, já lançado ${money(e.act)}` : ''}"><span class="dot"></span>${esc(e.label)} <span class="amt num">${sign}${money(e.amount)}</span></span>`;
+      }).join('') + (r.conc ? `<span class="chip conc" data-conc="${r.conc.id}"><span class="dot"></span>Saldo real informado ${r.diff != null ? `<span class="amt num ${r.diff < 0 ? 'neg' : 'pos'}">dif. ${r.diff > 0 ? '+' : ''}${money(r.diff)}</span>` : ''}</span>` : '');
+      const low = r.bal !== null && r.bal < st.minAlert && !r.past;
+      html += `<div class="drow ${r.past ? 'past' : ''} ${r.today ? 'today' : ''} ${low ? 'low' : ''}" ${r.today ? 'id="todayRow"' : ''}>
+        <div class="d">${fmtD(r.date)} ${r.today ? '<span class="tag-today">hoje</span>' : ''}${r.past ? '<span class="tag-hist">hist.</span>' : ''}<small>${WD[dow(r.date)]}</small></div>
+        <div class="chipsw"><div class="chips">${chips || '<span class="muted tiny">—</span>'}</div></div>
+        <div class="r num inc pos">${r.inC ? money(r.inC) : ''}</div>
+        <div class="r num outc neg">${r.outC ? money(r.outC) : ''}</div>
+        <div class="r num bal ${r.bal < 0 ? 'neg' : ''}"><b>${money(r.bal)}</b></div>
+        <div class="r num provc" style="color:var(--prov)">${r.prov ? '◔ ' + money(r.prov) : ''}</div></div>`;
+    }
+    html += `</details>`;
+  }
+  document.getElementById('days').innerHTML = html;
+}
+
+/* ---------- Planilha diária: linhas = entradas/despesas, colunas = dias ---------- */
+function gridRange() {
+  const st = state.settings, first = st.rangeStart.slice(0, 7), last = rangeEnd().slice(0, 7);
+  let m0 = st.gridMonth || calc.today.slice(0, 7); if (m0 < first) m0 = first; if (m0 > last) m0 = last;
+  const span = +st.gridSpan;
+  if (!span) return { m0: first, from: st.rangeStart, to: rangeEnd(), label: 'Período todo' };
+  const mEnd = addMonthsKey(m0, span - 1);
+  return { m0, from: dateInMonth(m0, 1) < st.rangeStart ? st.rangeStart : dateInMonth(m0, 1), to: [addDays(dateInMonth(addMonthsKey(mEnd, 1), 1), -1), rangeEnd()].sort()[0], label: span === 1 ? monthName(m0) : `${mShort(m0)} – ${mShort(mEnd)}` };
+}
+function renderPlanilha() {
+  const st = state.settings, g = gridRange(), today = calc.today;
+  document.getElementById('gLabel').textContent = g.label;
+  document.querySelectorAll('#gSpan button').forEach(b => b.classList.toggle('on', +b.dataset.span === +st.gridSpan));
+  document.getElementById('gHideZero').checked = !!st.gridHideZero;
+  document.getElementById('gHideCols').checked = !!st.gridHideCols;
+  // "Esconder colunas sem valor": mantém só dias com movimento, conciliação ou hoje
+  const days = calc.rows.filter(r => r.date >= g.from && r.date <= g.to && (!st.gridHideCols || r.evs.length || r.conc || r.today));
+  // monta a matriz linha x dia a partir dos eventos já calculados pelo motor
+  const cell = {}, add = (k, d, v, extra) => { const c = (cell[k] = cell[k] || {})[d] = (cell[k] || {})[d] || { v: 0 }; c.v = r2(c.v + v); if (extra) Object.assign(c, extra); };
+  const entryById = Object.fromEntries(state.entries.map(e => [e.id, e]));
+  for (const r of days) for (const e of r.evs) {
+    const sgn = e.kind === 'in' ? -1 : 1;
+    if (e.ref.t === 'line') add(e.ref.id, r.date, e.amount, { line: 1, edited: e.edited }); // conta: gastos extras aparecem no próprio dia
+    else if (e.ref.t === 'juros') add('__juros', r.date, e.amount);
+    else if (e.ref.t === 'invoice') {
+      add('__fatura', r.date, e.amount, { M: e.ref.M, edited: e.edited });
+      for (const it of e.items) {
+        if (it.ref.t === 'line') add(it.ref.id, r.date, it.amount + (it.act || 0), { line: 1, M: it.ref.M, edited: it.edited });
+        else { const en = entryById[it.ref.id]; if (!en || !en.lineId) add('__cartao', r.date, (it.kind === 'in' ? -1 : 1) * it.amount, { ids: [...((cell.__cartao || {})[r.date]?.ids || []), it.ref.id] }); }
+      }
+    } else if (e.ref.t === 'entry') {
+      const en = entryById[e.ref.id]; if (!en) continue;
+      const k = en.mode === 'provisao' ? '__prov' : en.lineId ? en.lineId : (en.kind === 'in' ? '__contaIn' : '__conta');
+      add(k, r.date, en.kind === 'in' && k !== '__contaIn' ? -e.amount : e.amount, { ids: [...((cell[k] || {})[r.date]?.ids || []), en.id] });
+    }
+  }
+  gridIds = {}; for (const k in cell) for (const d in cell[k]) if (cell[k][d].ids) gridIds[k + '|' + d] = cell[k][d].ids;
+  const mStart = d => P(d).d === 1 || d === g.from;
+  const colCls = r => [r.past ? 'past' : '', r.today ? 'tcol' : '', (dow(r.date) % 6 === 0) ? 'we' : '', mStart(r.date) ? 'mstart' : ''].join(' ');
+  // cabeçalho: meses + dias
+  let mh = '', cur = null, cnt = 0; const flush = () => { if (cur) mh += `<th colspan="${cnt}" class="${cur < today.slice(0, 7) ? 'past' : ''} mstart"><span class="msticky">${monthName(cur)}</span></th>`; };
+  for (const r of days) { const M = r.date.slice(0, 7); if (M !== cur) { flush(); cur = M; cnt = 0; } cnt++; } flush();
+  let h = `<table class="grid"><thead><tr class="m"><th class="c1">Descrição</th><th class="c2">Total</th>${mh}</tr>
+    <tr class="d"><th class="c1" style="font-weight:500;color:var(--muted)">clique para editar</th><th class="c2" style="font-weight:500;color:var(--muted)">no período</th>${days.map(r => `<th class="${colCls(r)}" ${r.today ? 'id="gTodayCol"' : ''}><b>${pad(P(r.date).d)}/${pad(P(r.date).m)}</b>${WD[dow(r.date)]}</th>`).join('')}</tr></thead><tbody>`;
+  const rowHTML = (key, name, sub, cls, onName) => {
+    const vals = cell[key] || {}, tot = r2(Object.values(vals).reduce((s, c) => s + c.v, 0));
+    if (st.gridHideZero && !tot && !cls.includes('tot')) return '';
+    return `<tr class="${cls}"><td class="c1" ${onName || ''} title="${esc(name)}"><span class="nm">${esc(name)}</span>${sub ? `<span class="cat">${esc(sub)}</span>` : ''}</td><td class="c2">${tot ? num2(tot) : ''}</td>${days.map(r => {
+      const c = vals[r.date]; return `<td class="v ${colCls(r)} ${c && c.v ? 'has' : ''} ${c?.edited ? 'edited' : ''}" data-gc="${key}|${r.date}">${c && c.v ? num2(c.v) : ''}</td>`; }).join('')}</tr>`;
+  };
+  const sec = t => `<tr class="sec"><td class="c1">${t}</td><td class="c2"></td><td colspan="${days.length}"></td></tr>`;
+  const modeTxt = { conta: '', cartao: ' · 💳 cartão', provisao: ' · 🐷 provisão' };
+  const lineRow = l => rowHTML(l.id, l.name, `${l.group || ''}${modeTxt[l.mode] || ''}${l.plan === 'parcelado' ? ` · ${l.n}× de ${num2(splitParcels(+l.total, +l.n || 1)[0])}` : ''}`, `${l.kind} ${l.mode} ${l.active ? '' : 'inactive'}`, `data-editline="${l.id}"`);
+  h += sec('Entradas') + state.lines.filter(l => l.kind === 'in').map(lineRow).join('') + rowHTML('__contaIn', 'Outras entradas', 'lançamentos avulsos', 'in');
+  h += sec('Gastos');
+  const outs = state.lines.filter(l => l.kind === 'out'), groups = [...new Set(outs.map(l => l.group || '—'))];
+  for (const gname of groups) h += outs.filter(l => (l.group || '—') === gname).map(lineRow).join('');
+  h += rowHTML('__conta', 'Outros gastos na conta', 'lançamentos avulsos', 'out') + rowHTML('__cartao', 'Compras no cartão', 'parcelas avulsas · na fatura', 'out cartao') + rowHTML('__prov', 'Uso da caixinha', 'provisões', 'out provisao');
+  h += rowHTML('__fatura', '💳 Fatura do cartão', `fecha ${st.cardClose} · vence ${st.cardDue}`, 'fatura');
+  // rodapé de totais
+  const tot = (name, f, cls = '') => `<tr class="tot ${cls}"><td class="c1">${name}</td><td class="c2">${cls.includes('saldo') ? '' : num2(days.reduce((s, r) => s + f(r), 0))}</td>${days.map(r => { const v = f(r); return `<td class="v ${colCls(r)} ${v < 0 ? 'neg' : ''} ${cls.includes('saldo') && v !== null && v < st.minAlert && !r.past ? 'low' : ''}">${v === null ? '—' : v || cls.includes('saldo') ? num2(v) : ''}</td>`; }).join('')}</tr>`;
+  const jur = r => (cell.__juros || {})[r.date]?.v || 0;
+  h += sec('Resumo do dia');
+  h += tot('Soma entradas', r => r2(r.inC - jur(r))) + tot('Soma saídas da conta', r => r.outC) + tot('Saldo do dia', r => r2(r.inC - jur(r) - r.outC));
+  if (+st.yieldPct) h += tot(`Rendimento (${String(st.yieldPct).replace('.', ',')}% a.m.)`, jur);
+  h += tot('Saldo guardado (conta)', r => r.bal, 'saldo') + tot('Caixinha (provisões)', r => r.prov, '');
+  h += `</tbody></table>`;
+  const wrap = document.getElementById('gwrap'), sl = wrap.scrollLeft, stp = wrap.scrollTop;
+  wrap.innerHTML = days.length ? h : '<p class="muted" style="padding:16px">Sem dias no período. Ajuste o início em Ajustes.</p>';
+  if (gridScrollToday) { gridScrollToday = false; scrollGridToToday(); } else { wrap.scrollLeft = sl; wrap.scrollTop = stp; }
+}
+let gridScrollToday = true;
+function scrollGridToToday() {
+  const wrap = document.getElementById('gwrap'), th = document.getElementById('gTodayCol'); if (!th) return;
+  wrap.scrollLeft = Math.max(0, th.offsetLeft - (innerWidth < 860 ? 124 + 76 : 304 + 2 * 88));
+}
+function gridCellClick(key, d) {
+  const M = d.slice(0, 7), L = state.lines.find(l => l.id === key);
+  const c = (() => { for (const r of calc.rows) if (r.date === d) return r; })();
+  if (key === '__fatura') return showInvoice(M);
+  if (L) {
+    const has = c && c.evs.some(e => (e.ref.t === 'line' && e.ref.id === key) || (e.ref.t === 'invoice' && e.items.some(i => i.ref.t === 'line' && i.ref.id === key)));
+    if (has) return editLineOccurrence(key, M);
+    const ids = renderedIdsAt(key, d); if (ids.length === 1) return editEntry(ids[0]); if (ids.length > 1) return setTab('lanc');
+    return newEntryAt(d, L);
+  }
+  if (['__conta', '__contaIn', '__cartao', '__prov'].includes(key)) {
+    const ids = renderedIdsAt(key, d); // lançamentos que aparecem nessa célula
+    if (ids.length === 1) return editEntry(ids[0]);
+    if (ids.length > 1) return setTab('lanc');
+    return newEntryAt(d, null, key === '__cartao' ? 'cartao' : key === '__prov' ? 'provisao' : 'conta', key === '__contaIn' ? 'in' : 'out');
+  }
+}
+function renderedIdsAt(key, d) { return gridIds[key + '|' + d] || []; }
+let gridIds = {};
+function newEntryAt(d, L, mode, kind) {
+  const e = { date: d, desc: L ? L.name : '', value: '', n: 1, kind: kind || 'out', mode: mode || (L ? (L.mode === 'cartao' ? 'cartao' : 'conta') : 'conta'), lineId: L && L.kind === 'out' && L.mode !== 'provisao' ? L.id : '' };
+  openDialog(`Novo lançamento em ${fmtDY(d)}`, (L ? `<p class="muted small" style="margin:0">Gasto extra ligado à linha <b>${esc(L.name)}</b>: ele abate do previsto dessa linha no mês. Para mudar o valor fixo, clique no nome da linha.</p>` : '') + entryFormHTML(e, 'cell', e.mode === 'provisao' ? 'provisao' : null),
+    [['Cancelar', '', () => { }], ['Adicionar', 'primary', () => { const f = readForm('cell'); if (!f.desc || !f.value) { toast('Preencha descrição e valor'); return false; } state.entries.push({ id: uid(), ...f }); persist('Lançamento adicionado'); renderAll(); }]]);
+  updatePreview('cell'); document.querySelector('[data-form="cell"] [name="value"]').focus();
+}
+/* Editor completo de uma linha (inclui "valor total em X vezes") */
+function editLine(id, kindForNew) {
+  const isNew = !id; const L = isNew ? { id: uid(), kind: kindForNew || 'out', group: kindForNew === 'in' ? 'RENDA' : '', name: '', value: 0, pay: '', mode: 'conta', day: 20, start: '', end: '', active: true, plan: 'mensal', total: '', n: 2 } : state.lines.find(l => l.id === id);
+  const plan = L.plan === 'parcelado' ? 'parcelado' : 'mensal';
+  const groups = [...new Set(state.lines.map(l => l.group).filter(Boolean))];
+  openDialog(isNew ? (L.kind === 'in' ? 'Nova entrada' : 'Nova despesa') : `Editar: ${L.name}`, `<div id="lineEd" class="form-grid">
+    <label class="f" style="grid-column:1/-1">Descrição<input id="leName" value="${esc(L.name)}" placeholder="ex.: IPVA"></label>
+    <label class="f">Grupo / categoria<input id="leGroup" list="groupsList2" value="${esc(L.group)}"><datalist id="groupsList2">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></label>
+    <label class="f">Entrada ou saída<select id="leKind"><option value="out" ${L.kind === 'out' ? 'selected' : ''}>Saída (despesa)</option><option value="in" ${L.kind === 'in' ? 'selected' : ''}>Entrada</option></select></label>
+    <label class="f">Como paga<select id="leMode"><option value="conta" ${L.mode === 'conta' ? 'selected' : ''}>Conta (pix/débito)</option><option value="cartao" ${L.mode === 'cartao' ? 'selected' : ''}>Cartão de crédito</option><option value="provisao" ${L.mode === 'provisao' ? 'selected' : ''}>Provisão (caixinha)</option></select></label>
+    <label class="f">Dia do mês<input id="leDay" type="number" min="1" max="31" value="${esc(L.day)}"></label>
+    <label class="f" style="grid-column:1/-1">De onde sai<input id="lePay" value="${esc(L.pay)}" placeholder="ex.: pix cta itau"></label>
+    <div class="planbox" style="grid-column:1/-1">
+      <div class="seg" id="lePlan"><button type="button" data-plan="mensal" class="${plan === 'mensal' ? 'on' : ''}">Todo mês (valor fixo)</button><button type="button" data-plan="parcelado" class="${plan === 'parcelado' ? 'on' : ''}">Parcelado (total ÷ vezes)</button></div>
+      <div class="form-grid" id="lePlanM" ${plan === 'mensal' ? '' : 'hidden'}>
+        <label class="f">Valor mensal (R$)<input id="leValue" inputmode="decimal" value="${toInput(L.value)}"></label>
+        <label class="f">Início (opcional)<input id="leStart" type="month" value="${esc(plan === 'mensal' ? L.start : '')}"></label>
+        <label class="f">Fim (opcional)<input id="leEnd" type="month" value="${esc(L.end)}"></label></div>
+      <div class="form-grid" id="lePlanP" ${plan === 'parcelado' ? '' : 'hidden'}>
+        <label class="f">Valor total (R$)<input id="leTotal" inputmode="decimal" value="${toInput(L.total || (plan === 'mensal' && L.value ? L.value * 12 : ''))}"></label>
+        <label class="f">Em quantas vezes<input id="leN" type="number" min="1" max="120" value="${esc(L.n || 1)}"></label>
+        <label class="f">1º mês<input id="leStartP" type="month" value="${esc(L.start || addMonthsKey(todayStr().slice(0, 7), 1))}"></label></div>
+      <div class="hint" id="lePrev" style="margin:0"></div>
+    </div>
+    <label class="toggle" style="grid-column:1/-1"><input type="checkbox" id="leActive" ${L.active ? 'checked' : ''}> Ativa (entra nas contas)</label></div>`,
+    [...(isNew ? [] : [['Excluir', 'danger ghost', () => { if (!confirmDel()) return false; state.lines = state.lines.filter(l => l.id !== L.id); persist('Linha excluída'); renderAll(); }]]),
+    ['Cancelar', '', () => { }],
+    ['Salvar', 'primary', () => {
+      const v = id => document.getElementById(id).value, p = document.querySelector('#lePlan .on').dataset.plan;
+      if (!v('leName').trim()) { toast('Dê um nome para a linha'); return false; }
+      Object.assign(L, { name: v('leName').trim(), group: v('leGroup').trim().toUpperCase(), kind: v('leKind'), mode: v('leKind') === 'in' && v('leMode') === 'provisao' ? 'conta' : v('leMode'), day: Math.max(1, Math.min(31, parseInt(v('leDay')) || 1)), pay: v('lePay'), active: document.getElementById('leActive').checked, plan: p });
+      if (p === 'parcelado') { L.total = parseMoney(v('leTotal')); L.n = Math.max(1, parseInt(v('leN')) || 1); L.start = v('leStartP'); L.end = ''; L.value = splitParcels(L.total, L.n)[0]; if (!L.start) { toast('Informe o 1º mês'); return false; } }
+      else { L.value = parseMoney(v('leValue')); L.start = v('leStart'); L.end = v('leEnd'); }
+      if (isNew) state.lines.push(L);
+      persist(isNew ? 'Linha criada' : 'Linha salva'); renderAll();
+    }]]);
+  updateLinePreview();
+}
+function updateLinePreview() {
+  const el = document.getElementById('lePrev'); if (!el) return;
+  const p = document.querySelector('#lePlan .on').dataset.plan, day = document.getElementById('leDay').value || 1;
+  if (p === 'parcelado') {
+    const t = parseMoney(document.getElementById('leTotal').value), n = Math.max(1, parseInt(document.getElementById('leN').value) || 1), s0 = document.getElementById('leStartP').value;
+    el.innerHTML = t && s0 ? `<b>${n}× de ${money(splitParcels(t, n)[0])}</b> no dia ${day}, de <b>${mShort(s0)}</b> até <b>${mShort(addMonthsKey(s0, n - 1))}</b>. Total ${money(t)}.` : 'Informe o valor total, as vezes e o 1º mês.';
+  } else { const v = parseMoney(document.getElementById('leValue').value); el.innerHTML = `<b>${money(v)}</b> todo mês no dia ${day} (${money(v * 12)} por ano).`; }
+}
+
+/* ---------- Gráfico (1 série: saldo em conta) ---------- */
+function renderChart() {
+  const el = document.getElementById('chart'); const rows = calc.rows; const today = calc.today;
+  const pts = rows.map((r, i) => ({ i, r })).filter(p => p.r.bal !== null);
+  if (pts.length < 2) { el.innerHTML = '<p class="muted small">Informe uma conciliação (saldo real) para ver o gráfico.</p>'; return; }
+  const W = el.clientWidth || 800, H = el.clientHeight || 230, pl = 64, pr = 12, pt = 12, pb = 26;
+  let lo = Math.min(0, ...pts.map(p => p.r.bal)), hi = Math.max(0, ...pts.map(p => p.r.bal)); if (hi === lo) hi = lo + 1;
+  const step = niceStep((hi - lo) / 4); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  const x = i => pl + (W - pl - pr) * i / (rows.length - 1), y = v => pt + (H - pt - pb) * (1 - (v - lo) / (hi - lo));
+  const line = arr => arr.map((p, k) => `${k ? 'L' : 'M'}${x(p.i).toFixed(1)},${y(p.r.bal).toFixed(1)}`).join('');
+  const ti = rows.findIndex(r => r.date === today);
+  const past = pts.filter(p => p.r.date <= today), fut = pts.filter(p => p.r.date >= today);
+  let g = '';
+  for (let v = lo; v <= hi + 1e-6; v += step) g += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--border)" ${v === 0 ? 'stroke-width="1.5" stroke="var(--faint)"' : ''}/><text x="${pl - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${money0(v)}</text>`;
+  let lastLx = -99; rows.forEach((r, i) => { if (P(r.date).d === 1 && x(i) - lastLx > 34 && (lastLx = x(i))) g += `<text x="${x(i)}" y="${H - 8}" font-size="11" fill="var(--muted)" text-anchor="middle">${new Date(P(r.date).y, P(r.date).m - 1, 1).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}</text><line x1="${x(i)}" x2="${x(i)}" y1="${pt}" y2="${H - pb}" stroke="var(--border)" stroke-dasharray="2 4"/>`; });
+  const area = fut.length > 1 ? `<path d="${line(fut)}L${x(fut[fut.length - 1].i)},${y(Math.max(lo, 0))}L${x(fut[0].i)},${y(Math.max(lo, 0))}Z" fill="var(--accent)" opacity=".08"/>` : '';
+  const minP = fut.reduce((a, p) => !a || p.r.bal < a.r.bal ? p : a, null);
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Saldo projetado dia a dia">${g}${area}
+    ${past.length > 1 ? `<path d="${line(past)}" fill="none" stroke="var(--past)" stroke-width="2" stroke-linejoin="round"/>` : ''}
+    ${fut.length > 1 ? `<path d="${line(fut)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>` : ''}
+    ${ti >= 0 ? `<line x1="${x(ti)}" x2="${x(ti)}" y1="${pt}" y2="${H - pb}" stroke="var(--accent)" stroke-width="1"/><text x="${x(ti) + 4}" y="${pt + 10}" font-size="11" font-weight="700" fill="var(--accent)">hoje</text>` : ''}
+    ${minP ? `<circle cx="${x(minP.i)}" cy="${y(minP.r.bal)}" r="4.5" fill="var(--surface)" stroke="var(--out)" stroke-width="2"/><text x="${Math.min(x(minP.i), W - 120)}" y="${y(minP.r.bal) + 18}" font-size="11" fill="var(--text)">mín. ${money0(minP.r.bal)} · ${fmtD(minP.r.date)}</text>` : ''}
+    <line id="cx" y1="${pt}" y2="${H - pb}" stroke="var(--faint)" visibility="hidden"/><circle id="cd" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2" visibility="hidden"/>
+    <rect x="${pl}" y="0" width="${W - pl - pr}" height="${H}" fill="transparent" id="hit"/></svg><div class="tip" id="tip"></div>`;
+  const hit = el.querySelector('#hit'), tip = el.querySelector('#tip'), cx = el.querySelector('#cx'), cd = el.querySelector('#cd');
+  const move = ev => {
+    const b = el.getBoundingClientRect(); const px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - b.left;
+    const i = Math.max(0, Math.min(rows.length - 1, Math.round((px - pl) / (W - pl - pr) * (rows.length - 1)))); const r = rows[i];
+    if (r.bal === null) return;
+    cx.setAttribute('x1', x(i)); cx.setAttribute('x2', x(i)); cx.setAttribute('visibility', 'visible');
+    cd.setAttribute('cx', x(i)); cd.setAttribute('cy', y(r.bal)); cd.setAttribute('visibility', 'visible');
+    tip.style.display = 'block'; tip.style.left = Math.max(70, Math.min(W - 70, x(i))) + 'px'; tip.style.top = y(r.bal) + 'px';
+    tip.innerHTML = `<b>${fmtDY(r.date)}</b> ${WD[dow(r.date)]}${r.past ? ' · histórico' : ''}<br>Saldo: <b class="num">${money(r.bal)}</b>${r.evs.length ? `<br><span class="muted">${r.evs.length} movimento(s)</span>` : ''}`;
+  };
+  hit.addEventListener('mousemove', move); hit.addEventListener('touchmove', move, { passive: true });
+  hit.addEventListener('mouseleave', () => { tip.style.display = 'none'; cx.setAttribute('visibility', 'hidden'); cd.setAttribute('visibility', 'hidden'); });
+}
+function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(Math.abs(raw) || 1))); const f = raw / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
+
+/* ---------- Gastos mensais (linhas editáveis) ---------- */
+/* valor "típico" da linha para os totais: mensal = valor; parcelado = valor da parcela */
+const lineMonthly = l => l.plan === 'parcelado' ? splitParcels(+l.total || 0, Math.max(1, parseInt(l.n) || 1))[0] : (+l.value || 0);
+function lineTotals() {
+  const act = state.lines.filter(l => l.active), sum = arr => arr.reduce((s, l) => s + lineMonthly(l), 0);
+  const inc = sum(act.filter(l => l.kind === 'in')), out = sum(act.filter(l => l.kind === 'out'));
+  return { inc, out, net: inc - out, card: sum(act.filter(l => l.kind === 'out' && l.mode === 'cartao')), prov: sum(act.filter(l => l.kind === 'out' && l.mode === 'provisao')) };
+}
+function renderLineKpis() {
+  const t = lineTotals();
+  const kpi = (l, v, s, cls = '') => `<div class="card kpi"><div class="label">${l}</div><div class="value num ${cls}">${v}</div><div class="sub">${s}</div></div>`;
+  document.getElementById('lineKpis').innerHTML = kpi('Entradas / mês', money(t.inc), 'linhas ativas', 'pos') + kpi('Gastos fixos / mês', money(t.out), `${t.inc ? Math.round(t.out / t.inc * 100) : 0}% das entradas`, 'neg') +
+    kpi('Sobra mensal', money(t.net), `${t.inc ? Math.round(t.net / t.inc * 100) : 0}% das entradas`, t.net < 0 ? 'neg' : 'pos') + kpi('No cartão', money(t.card), 'vai para a fatura') +
+    kpi('Reserva de emergência', money0(t.out * 6), `6 meses · 12 meses: ${money0(t.out * 12)}`);
+  document.querySelectorAll('[data-pct]').forEach(e => { const l = state.lines.find(x => x.id === e.dataset.pct); e.textContent = t.inc && l ? (lineMonthly(l) / t.inc * 100).toFixed(1).replace('.', ',') + '%' : ''; });
+  document.querySelectorAll('[data-gtot]').forEach(e => { const g = e.dataset.gtot.split('|'); e.textContent = money(state.lines.filter(l => l.active && l.kind === g[0] && (l.group || '—') === g[1]).reduce((s, l) => s + lineMonthly(l), 0)); });
+}
+function renderLines() {
+  const groups = [...new Set(state.lines.map(l => l.group).filter(Boolean))];
+  document.getElementById('groupsList').innerHTML = groups.map(g => `<option value="${esc(g)}">`).join('');
+  let h = `<div class="lrow head"><div>Grupo</div><div>Descrição</div><div class="r">Valor</div><div class="r">%</div><div>De onde sai</div><div>Tipo</div><div>Dia</div><div>Início</div><div>Fim</div><div title="Ativo">Ativo</div><div></div></div>`;
+  for (const kind of ['in', 'out']) {
+    const ls = state.lines.filter(l => l.kind === kind);
+    h += `<div class="lrow group"><div>${kind === 'in' ? '⬆ Entradas' : '⬇ Gastos'}</div><div class="muted small">${ls.length} linhas</div><div></div></div>`;
+    let lastG = null;
+    for (const l of ls) {
+      const g = l.group || '—';
+      if (g !== lastG) { h += `<div class="lrow group" style="background:var(--surface);font-weight:600"><div class="muted small">${esc(g)}</div><div class="num small" data-gtot="${kind}|${esc(g)}"></div><div></div></div>`; lastG = g; }
+      h += `<div class="lrow ${l.active ? '' : 'inactive'}" data-line="${l.id}">
+        <div data-l="Grupo"><input list="groupsList" data-f="group" value="${esc(l.group)}"></div>
+        <div class="c-name" data-l="Descrição"><input data-f="name" value="${esc(l.name)}"></div>
+        <div class="r" data-l="Valor">${l.plan === 'parcelado' ? `<button class="btn sm" data-editline="${l.id}" title="Parcelado: clique para mudar total e nº de vezes" style="width:100%;justify-content:flex-end">${money(+l.total)} em ${l.n}×</button>` : `<input inputmode="decimal" data-f="value" value="${toInput(l.value)}" class="num">`}</div>
+        <div class="pct" data-l="%" data-pct="${l.id}"></div>
+        <div data-l="De onde sai"><input data-f="pay" value="${esc(l.pay)}" placeholder="ex.: pix itau"></div>
+        <div data-l="Tipo"><select data-f="mode" class="mode-${l.mode}"><option value="conta" ${l.mode === 'conta' ? 'selected' : ''}>Conta</option><option value="cartao" ${l.mode === 'cartao' ? 'selected' : ''}>Cartão</option>${kind === 'out' ? `<option value="provisao" ${l.mode === 'provisao' ? 'selected' : ''}>Provisão</option>` : ''}</select></div>
+        <div data-l="Dia"><input type="number" min="1" max="31" data-f="day" value="${esc(l.day)}" ${l.mode === 'cartao' ? `title="Linha de cartão: entra na fatura que vence dia ${state.settings.cardDue}"` : ''}></div>
+        <div data-l="Início"><input type="month" data-f="start" value="${esc(l.start)}" ${l.plan === 'parcelado' ? 'title="1º mês da parcela"' : ''}></div>
+        <div data-l="Fim">${l.plan === 'parcelado' ? `<span class="small muted" style="padding-left:8px">até ${mShort(addMonthsKey(l.start || todayStr().slice(0, 7), (parseInt(l.n) || 1) - 1))}</span>` : `<input type="month" data-f="end" value="${esc(l.end)}">`}</div>
+        <div data-l="Ativo"><input type="checkbox" data-f="active" ${l.active ? 'checked' : ''} style="width:auto"></div>
+        <div style="display:flex"><button class="icon-btn" data-editline="${l.id}" title="Editar (valor total, parcelas…)">✎</button><button class="icon-btn" data-delline="${l.id}" title="Excluir linha">✕</button></div></div>`;
+    }
+  }
+  document.getElementById('linesTable').innerHTML = h;
+  renderLineKpis();
+}
+
+/* ---------- Lançamentos & faturas ---------- */
+function entryFormHTML(e, prefix, presetMode) {
+  e = e || { date: todayStr(), desc: '', value: '', n: 1, kind: 'out', mode: presetMode || 'cartao', lineId: '' };
+  const lineOpts = `<option value="">— Avulso (soma por fora) —</option>` + state.lines.filter(l => l.kind === 'out').map(l => `<option value="${l.id}" ${e.lineId === l.id ? 'selected' : ''}>${esc(l.group)} · ${esc(l.name)}${l.mode === 'cartao' ? ' 💳' : ''}</option>`).join('');
+  return `<div class="form-grid" data-form="${prefix}">
+    <label class="f">Data<input type="date" name="date" value="${esc(e.date)}" required></label>
+    <label class="f" style="grid-column:span 2">Descrição<input name="desc" value="${esc(e.desc)}" placeholder="ex.: Pneus, mercado, TV…" required></label>
+    <label class="f">Valor total (R$)<input name="value" inputmode="decimal" value="${toInput(e.value)}" placeholder="0,00" required></label>
+    <label class="f">Parcelas<input type="number" name="n" min="1" max="72" value="${esc(e.n || 1)}"></label>
+    ${presetMode === 'provisao' ? `<input type="hidden" name="mode" value="provisao"><input type="hidden" name="kind" value="out">` : `
+    <label class="f">Forma<select name="mode"><option value="cartao" ${e.mode === 'cartao' ? 'selected' : ''}>💳 Cartão de crédito</option><option value="conta" ${e.mode === 'conta' ? 'selected' : ''}>Conta (pix/débito)</option><option value="provisao" ${e.mode === 'provisao' ? 'selected' : ''}>Caixinha (provisão)</option></select></label>
+    <label class="f">Tipo<select name="kind"><option value="out" ${e.kind !== 'in' ? 'selected' : ''}>Saída</option><option value="in" ${e.kind === 'in' ? 'selected' : ''}>Entrada / estorno</option></select></label>
+    <label class="f" style="grid-column:1 / -1">Linha correspondente<select name="lineId">${lineOpts}</select></label>`}
+  </div><p class="hint" data-preview="${prefix}"></p>`;
+}
+function readForm(prefix) {
+  const root = document.querySelector(`[data-form="${prefix}"]`); const v = n => root.querySelector(`[name="${n}"]`)?.value ?? '';
+  return { date: v('date'), desc: v('desc').trim(), value: parseMoney(v('value')), n: Math.max(1, parseInt(v('n')) || 1), mode: v('mode') || 'cartao', kind: v('kind') || 'out', lineId: v('lineId') };
+}
+function previewText(f) {
+  if (!f.date || !f.value) return 'Preencha data e valor para ver onde cai.';
+  const parts = splitParcels(f.value, f.n);
+  if (f.mode === 'cartao') { const M = invoiceMonthFor(f.date), first = dateInMonth(M, state.settings.cardDue), lastM = addMonthsKey(M, f.n - 1);
+    return `${f.n}× de <b>${money(parts[0])}</b> · 1ª parcela na fatura que vence <b>${fmtDY(first)}</b>${f.n > 1 ? `, última em <b>${monthName(lastM)}</b>` : ''}.`; }
+  return `${f.n}× de <b>${money(parts[0])}</b> ${f.mode === 'provisao' ? 'saindo da caixinha' : 'na conta'} a partir de <b>${fmtDY(f.date)}</b>.`;
+}
+function renderLanc() {
+  const fEl = document.getElementById('entryForm');
+  if (!fEl.dataset.ready) { fEl.innerHTML = entryFormHTML(null, 'new') + `<div style="display:flex;gap:8px;margin-top:10px"><button class="btn primary" id="addEntry">Adicionar lançamento</button></div>`; fEl.dataset.ready = 1; }
+  updatePreview('new');
+  const today = calc.today;
+  document.getElementById('invoices').innerHTML = `<table class="simple"><thead><tr><th>Vencimento</th><th class="r">Estimado</th><th class="r">Valor real</th></tr></thead><tbody>${calc.invList.filter(i => i.date >= addDays(today, -62)).slice(0, 14).map(i => `
+    <tr class="${i.date < today ? 'past' : ''}"><td><a href="#" data-inv="${i.M}">${fmtDY(i.date)}</a><div class="tiny muted">${i.items.length} itens</div></td><td class="r num">${money(i.sum)}</td><td class="r"><input inputmode="decimal" data-invov="${i.M}" placeholder="${toInput(i.sum)}" value="${i.overridden ? toInput(i.total) : ''}"></td></tr>`).join('')}</tbody></table>`;
+  const filt = document.getElementById('entryFilter').value;
+  let list = [...state.entries].sort((a, b) => b.date.localeCompare(a.date));
+  const lastParcelDate = e => e.mode === 'cartao' ? dateInMonth(addMonthsKey(invoiceMonthFor(e.date), (e.n || 1) - 1), state.settings.cardDue) : dateInMonth(addMonthsKey(e.date.slice(0, 7), (e.n || 1) - 1), P(e.date).d);
+  if (filt === 'open') list = list.filter(e => lastParcelDate(e) >= today); else if (filt !== 'all') list = list.filter(e => e.mode === filt);
+  document.getElementById('entryCount').textContent = `${state.entries.length} no total`;
+  document.getElementById('entries').innerHTML = list.length ? list.map(e => entryItemHTML(e, lastParcelDate(e))).join('') : '<p class="muted small">Nenhum lançamento ainda. Use o formulário acima — por exemplo, uma compra de R$ 1.200 em 6× no cartão ligada à linha "Diversos".</p>';
+}
+function entryItemHTML(e, lastD) {
+  const today = calc.today, n = +e.n || 1;
+  let paid = 0; for (let k = 0; k < n; k++) { const d = e.mode === 'cartao' ? dateInMonth(addMonthsKey(invoiceMonthFor(e.date), k), state.settings.cardDue) : dateInMonth(addMonthsKey(e.date.slice(0, 7), k), P(e.date).d); if (d < today) paid++; }
+  const line = state.lines.find(l => l.id === e.lineId);
+  const mLabel = { cartao: '💳 Cartão', conta: 'Conta', provisao: '◔ Caixinha' }[e.mode];
+  return `<div class="item"><div><b>${esc(e.desc)}</b> <span class="muted small">· ${fmtDY(e.date)} · ${mLabel}${line ? ' · linha ' + esc(line.name) : ''}</span>
+    <div class="small muted">${n}× de ${money(splitParcels(+e.value, n)[0])} · ${paid}/${n} pagas · termina ${fmtDY(lastD)}</div>${n > 1 ? `<div class="progress"><i style="width:${paid / n * 100}%"></i></div>` : ''}</div>
+    <div style="text-align:right"><div class="num ${e.kind === 'in' ? 'pos' : ''}"><b>${e.kind === 'in' ? '+' : ''}${money(+e.value)}</b></div><button class="btn sm ghost" data-editentry="${e.id}">Editar</button><button class="icon-btn" data-delentry="${e.id}" title="Excluir">✕</button></div></div>`;
+}
+function updatePreview(prefix) { const p = document.querySelector(`[data-preview="${prefix}"]`); if (p) p.innerHTML = previewText(readForm(prefix)); }
+
+/* ---------- Provisões ---------- */
+function renderProv() {
+  const pl = state.lines.filter(l => l.mode === 'provisao');
+  const tr = rowAt(calc.today); const last = calc.rows[calc.rows.length - 1];
+  const kpi = (l, v, s) => `<div class="card kpi"><div class="label">${l}</div><div class="value num" style="color:var(--prov)">${v}</div><div class="sub">${s}</div></div>`;
+  document.getElementById('provKpis').innerHTML = kpi('Caixinha hoje', money(tr?.prov), 'previsto') + kpi('Aporte mensal', money(pl.filter(l => l.active).reduce((s, l) => s + (+l.value || 0), 0)), `${pl.length} linha(s)`) + kpi('Caixinha no fim do período', money(last?.prov), last ? fmtDY(last.date) : '');
+  document.getElementById('provLines').innerHTML = pl.length ? `<table class="simple"><thead><tr><th>Linha</th><th class="r">Mensal</th><th>Dia</th><th class="r">12 meses</th></tr></thead><tbody>${pl.map(l => `<tr><td>${esc(l.name)}<div class="tiny muted">${esc(l.group)}</div></td><td class="r num">${money(+l.value)}</td><td>${l.day}</td><td class="r num">${money(l.value * 12)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Nenhuma linha do tipo Provisão. Vá em Gastos mensais e troque o tipo (ex.: IPVA, Óleo + Filtro).</p>';
+  const f = document.getElementById('provForm');
+  if (!f.dataset.ready) { f.innerHTML = entryFormHTML({ date: todayStr(), desc: '', value: '', n: 1, mode: 'provisao' }, 'prov', 'provisao') + `<button class="btn primary" id="addProvUse" style="margin-top:10px">Registrar uso</button>`; f.dataset.ready = 1; }
+  updatePreview('prov');
+  const uses = state.entries.filter(e => e.mode === 'provisao').sort((a, b) => b.date.localeCompare(a.date));
+  document.getElementById('provUses').innerHTML = uses.length ? uses.map(e => entryItemHTML(e, e.date)).join('') : '<p class="muted small">Nenhum uso registrado.</p>';
+}
+
+/* ---------- Conciliação ---------- */
+function renderConc() {
+  const f = document.getElementById('concForm');
+  if (!f.dataset.ready) {
+    f.innerHTML = `<div class="form-grid"><label class="f">Data (fim do dia)<input type="date" id="cDate" value="${todayStr()}"></label>
+      <label class="f">Saldo real em conta (R$)<input id="cConta" inputmode="decimal" placeholder="0,00"></label>
+      <label class="f">Caixinha real (opcional)<input id="cCx" inputmode="decimal" placeholder="deixe vazio p/ manter"></label>
+      <label class="f" style="grid-column:1/-1">Observação<input id="cNote" placeholder="ex.: conferido no app do Itaú + Nubank"></label></div>
+      <p class="hint" id="cHint"></p><button class="btn primary" id="addConc">Salvar saldo real</button>`;
+    f.dataset.ready = 1;
+  }
+  const d = document.getElementById('cDate').value, r = rowAt(d);
+  document.getElementById('cHint').innerHTML = r ? `Previsto pelo app para o fim de ${fmtDY(d)}: <b>${money(r.conc ? r.conc._projected : r.bal)}</b>. Informe o real e a diferença será registrada.` : '';
+  const list = [...state.conc].sort((a, b) => b.date.localeCompare(a.date));
+  document.getElementById('concList').innerHTML = `<table class="simple"><thead><tr><th>Data</th><th class="r">Previsto</th><th class="r">Real</th><th class="r">Diferença</th><th></th></tr></thead><tbody>${list.map(c => `
+    <tr><td>${fmtDY(c.date)}<div class="tiny muted">${esc(c.note || '')}${c.caixinha !== '' && c.caixinha != null ? ' · caixinha ' + money(+c.caixinha) : ''}</div></td><td class="r num">${money(c._projected)}</td><td class="r num"><b>${money(+c.conta)}</b></td>
+    <td class="r num ${c._diff < 0 ? 'neg' : c._diff > 0 ? 'pos' : ''}">${c._diff == null ? '—' : (c._diff > 0 ? '+' : '') + money(c._diff)}</td><td><button class="icon-btn" data-delconc="${c.id}">✕</button></td></tr>`).join('')}</tbody></table>`;
+}
+
+/* ---------- Ajustes ---------- */
+function renderSettings() {
+  const s = state.settings, el = document.getElementById('settingsForm');
+  if (el.contains(document.activeElement)) return;
+  el.innerHTML = `
+    <label class="f">Cartão fecha dia<input type="number" min="1" max="31" data-s="cardClose" value="${s.cardClose}"></label>
+    <label class="f">Cartão vence dia<input type="number" min="1" max="31" data-s="cardDue" value="${s.cardDue}"></label>
+    <label class="f">Início da visão diária<input type="date" data-s="rangeStart" value="${s.rangeStart}"></label>
+    <label class="f">Meses exibidos<input type="number" min="1" max="60" data-s="months" value="${s.months}"></label>
+    <label class="f">Alerta de saldo mínimo (R$)<input inputmode="decimal" data-s="minAlert" value="${toInput(s.minAlert)}"></label>
+    <label class="f">Rendimento do valor guardado (% ao mês)<input inputmode="decimal" data-s="yieldPct" value="${String(s.yieldPct ?? 0).replace('.', ',')}" title="Creditado no último dia de cada mês sobre o saldo. Use 0 para desligar."></label>
+    <label class="f">Tema<select data-s="theme"><option value="auto" ${s.theme === 'auto' ? 'selected' : ''}>Automático</option><option value="light" ${s.theme === 'light' ? 'selected' : ''}>Claro</option><option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>Escuro</option></select></label>
+    <label class="f" style="grid-column:1/-1;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-s="weekendShift" ${s.weekendShift ? 'checked' : ''} style="width:auto"> Vencimentos em sábado/domingo passam para segunda-feira</label>`;
+}
+function renderIdeas() {
+  const t = lineTotals(), st = state.settings;
+  const ideas = [
+    `<b>Melhor dia de compra no cartão: dia ${st.cardClose}.</b> Comprando no dia do fechamento, você só paga no dia ${st.cardDue} do mês seguinte (~36 dias de prazo). Compras do dia ${st.cardClose - 1} vencem já no dia ${st.cardDue} do mesmo mês.`,
+    `<b>Sobra mensal prevista: ${money(t.net)}.</b> Separe uma parte dela logo depois do salário (pague-se primeiro).`,
+    `<b>Gastos que vêm de uma vez</b> (IPVA, IPTU, seguro): use "Parcelado" (valor total em X vezes) ou uma linha de Provisão para guardar antes.`,
+    `<b>Reserva de emergência:</b> 6 meses de gastos fixos = ${money0(t.out * 6)}; 12 meses = ${money0(t.out * 12)} . Vale acompanhar quanto já tem dela numa linha própria.`,
+    `<b>Combustível no cartão:</b> deixe a linha com o teto e lance cada abastecimento ligado a ela. O app mostra o restante do orçamento na fatura e só soma a mais se passar do teto.`,
+    `<b>Concilie toda semana (ex.: domingo).</b> Uma diferença negativa que se repete indica gasto "invisível" (delivery, pix pequenos). Crie uma linha para ele em vez de deixar escapar.`,
+    `<b>Datas 30/31:</b> em fevereiro o app usa o último dia do mês automaticamente. Se o salário cai em dia útil anterior, edite só aquele mês clicando no item na visão diária.`,
+    `<b>Próximas evoluções possíveis:</b> importar extrato/fatura em CSV do Itaú/Nubank para lançar automaticamente; separar saldo por conta (Itaú × Nubank × Caju); metas por categoria (50/30/20, igual à aba Planilha1); notificação no celular no dia de vencimento; instalar como app (PWA).`,
+  ];
+  document.getElementById('ideas').innerHTML = ideas.map(i => `<li>${i}</li>`).join('');
+}
+function applyTheme() {
+  const t = state.settings.theme; const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+}
+
+/* ============================================================
+   6) DIÁLOGO de edição (item do dia, fatura, lançamento)
+   ============================================================ */
+const dlg = document.getElementById('dlg');
+function openDialog(title, body, buttons) {
+  document.getElementById('dlgTitle').textContent = title;
+  document.getElementById('dlgBody').innerHTML = body;
+  const foot = document.getElementById('dlgFoot'); foot.innerHTML = '';
+  for (const [label, cls, fn] of buttons) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + cls; b.textContent = label; b.onclick = () => { if (fn() !== false) dlg.close(); }; foot.appendChild(b); }
+  dlg.showModal();
+}
+function editLineOccurrence(lineId, M) {
+  const L = state.lines.find(l => l.id === lineId); if (!L) return;
+  const key = lineId + '|' + M, o = state.overrides[key] || {};
+  const defDate = shiftBusiness(dateInMonth(M, L.day));
+  openDialog(`${L.name} — ${monthName(M)}`, `
+    <p class="muted small" style="margin:0">Altera <b>só este mês</b>. Para mudar todos os meses, edite a linha em Gastos mensais.${L.mode === 'cartao' ? ' Esta linha é de cartão: entra na fatura que vence neste mês.' : ''}</p>
+    ${L.mode === 'cartao' ? '' : `<label class="f">Data<input type="date" id="oDate" value="${o.date || defDate}"></label>`}
+    <label class="f">Valor previsto (R$)<input id="oVal" inputmode="decimal" value="${toInput(o.value ?? L.value)}"></label>
+    <label class="toggle"><input type="checkbox" id="oSkip" ${o.skip ? 'checked' : ''}> Não acontece neste mês</label>
+    <p class="hint">Padrão: ${money(+L.value)} no dia ${L.day} · ${esc(L.pay || '')}</p>`,
+    [['Restaurar padrão', 'ghost', () => { delete state.overrides[key]; persist('Mês restaurado'); renderAll(); }],
+    ['Cancelar', '', () => { }],
+    ['Salvar', 'primary', () => {
+      const nv = { value: parseMoney(document.getElementById('oVal').value), skip: document.getElementById('oSkip').checked };
+      const dEl = document.getElementById('oDate'); if (dEl && dEl.value !== defDate) nv.date = dEl.value;
+      if (nv.value === +L.value) delete nv.value; if (!nv.skip) delete nv.skip;
+      if (Object.keys(nv).length) state.overrides[key] = nv; else delete state.overrides[key];
+      persist('Alteração salva'); renderAll();
+    }]]);
+}
+function showInvoice(M) {
+  const inv = calc.invList.find(i => i.M === M); if (!inv) return;
+  const rows = inv.items.map(i => `<tr><td>${i.ref.t === 'line' ? `<a href="#" data-occ="${i.ref.id}|${M}">${esc(i.label)}</a>` : esc(i.label)}${i.act ? `<div class="tiny muted">previsto ${money(i.budget)} · lançado ${money(i.act)}</div>` : ''}</td><td class="r num">${i.kind === 'in' ? '−' : ''}${money(i.amount)}</td></tr>`).join('');
+  const linked = inv.items.filter(i => i.act).reduce((s, i) => s + i.act, 0);
+  openDialog(`Fatura — vence ${fmtDY(inv.date)}`, `<table class="simple"><tbody>${rows}${linked ? `<tr><td class="muted small">(compras ligadas às linhas já estão nas parcelas acima: ${money(linked)})</td><td></td></tr>` : ''}<tr><td><b>Estimado</b></td><td class="r num"><b>${money(inv.sum)}</b></td></tr></tbody></table>
+    <label class="f">Valor real da fatura (deixe vazio para usar o estimado)<input id="iVal" inputmode="decimal" value="${inv.overridden ? toInput(inv.total) : ''}" placeholder="${toInput(inv.sum)}"></label>`,
+    [['Cancelar', '', () => { }], ['Salvar', 'primary', () => { const v = document.getElementById('iVal').value.trim(); if (v) state.invoiceOverrides[M] = parseMoney(v); else delete state.invoiceOverrides[M]; persist('Fatura atualizada'); renderAll(); }]]);
+}
+function editEntry(id) {
+  const e = state.entries.find(x => x.id === id); if (!e) return;
+  openDialog('Editar lançamento', entryFormHTML(e, 'edit', e.mode === 'provisao' ? 'provisao' : null),
+    [['Excluir', 'danger ghost', () => { if (!confirmDel()) return false; state.entries = state.entries.filter(x => x.id !== id); persist('Lançamento excluído'); renderAll(); }],
+    ['Cancelar', '', () => { }],
+    ['Salvar', 'primary', () => { const f = readForm('edit'); if (!f.desc || !f.value) { toast('Preencha descrição e valor'); return false; } Object.assign(e, f); persist('Lançamento salvo'); renderAll(); }]]);
+  updatePreview('edit');
+}
+let delArmed = 0; function confirmDel() { if (Date.now() - delArmed < 4000) { delArmed = 0; return true; } delArmed = Date.now(); toast('Clique de novo em Excluir para confirmar'); return false; }
+
+/* ============================================================
+   7) EVENTOS
+   ============================================================ */
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('button,a,.chip,[data-tab],[data-gc],[data-editline]'); if (!t) return;
+  if (t.dataset.tab) return setTab(t.dataset.tab);
+  if (t.dataset.gc) { const i = t.dataset.gc.lastIndexOf('|'); return gridCellClick(t.dataset.gc.slice(0, i), t.dataset.gc.slice(i + 1)); }
+  if (t.dataset.editline) { if (dlg.open) dlg.close(); return editLine(t.dataset.editline); }
+  if (t.dataset.newline) return editLine(null, t.dataset.newline);
+  if (t.dataset.plan) { document.querySelectorAll('#lePlan button').forEach(b => b.classList.toggle('on', b === t)); document.getElementById('lePlanM').hidden = t.dataset.plan !== 'mensal'; document.getElementById('lePlanP').hidden = t.dataset.plan !== 'parcelado'; return updateLinePreview(); }
+  if (t.dataset.span != null) { state.settings.gridSpan = +t.dataset.span; persist(); gridScrollToday = true; return renderPlanilha(); }
+  if (t.id === 'gPrev' || t.id === 'gNext') { const st = state.settings; st.gridMonth = addMonthsKey(gridRange().m0, t.id === 'gPrev' ? -1 : 1); if (!+st.gridSpan) st.gridSpan = 1; persist(); return renderPlanilha(); }
+  if (t.id === 'gToday') { state.settings.gridMonth = ''; persist(); gridScrollToday = true; return renderPlanilha(); }
+  if (t.dataset.goto) { ev.preventDefault(); return setTab(t.dataset.goto); }
+  if (t.dataset.ev) {
+    const [d, i] = t.dataset.ev.split('|'); const e = rowAt(d).evs[+i];
+    if (e.ref.t === 'line') return editLineOccurrence(e.ref.id, e.ref.M);
+    if (e.ref.t === 'invoice') return showInvoice(e.ref.M);
+    if (e.ref.t === 'entry') return editEntry(e.ref.id);
+    if (e.ref.t === 'juros') return setTab('ajustes');
+  }
+  if (t.dataset.conc) return setTab('conc');
+  if (t.dataset.inv) { ev.preventDefault(); return showInvoice(t.dataset.inv); }
+  if (t.dataset.occ) { ev.preventDefault(); dlg.close(); const [id, M] = t.dataset.occ.split('|'); return editLineOccurrence(id, M); }
+  if (t.dataset.addline) {
+    const kind = t.dataset.addline;
+    state.lines.push({ id: uid(), kind, group: kind === 'in' ? 'RENDA' : 'NOVO', name: kind === 'in' ? 'Nova entrada' : 'Novo gasto', value: 0, pay: '', mode: 'conta', day: 20, start: '', end: '', active: true });
+    persist('Linha adicionada'); renderAll();
+    const rowsEl = document.querySelectorAll('[data-line]'); const last = [...rowsEl].filter(r => state.lines.find(l => l.id === r.dataset.line)?.kind === kind).pop();
+    last?.querySelector('[data-f="name"]').select(); last?.scrollIntoView({ block: 'center' }); return;
+  }
+  if (t.dataset.delline) {
+    const L = state.lines.find(l => l.id === t.dataset.delline);
+    openDialog('Excluir linha?', `<p>Excluir <b>${esc(L.name)}</b>? Ela some de todos os meses (inclusive do histórico). Se quiser só parar daqui pra frente, preencha o campo <b>Fim</b> em vez de excluir.</p>`,
+      [['Cancelar', '', () => { }], ['Excluir', 'primary', () => { state.lines = state.lines.filter(l => l.id !== L.id); persist('Linha excluída'); renderAll(); }]]); return;
+  }
+  if (t.id === 'addEntry' || t.id === 'addProvUse') {
+    const pre = t.id === 'addEntry' ? 'new' : 'prov'; const f = readForm(pre);
+    if (!f.desc || !f.value || !f.date) return toast('Preencha data, descrição e valor');
+    state.entries.push({ id: uid(), ...f }); persist('Lançamento adicionado');
+    const root = document.querySelector(`[data-form="${pre}"]`); root.querySelector('[name="desc"]').value = ''; root.querySelector('[name="value"]').value = ''; root.querySelector('[name="n"]').value = 1;
+    return renderAll();
+  }
+  if (t.dataset.editentry) return editEntry(t.dataset.editentry);
+  if (t.dataset.delentry) { if (!confirmDel()) return; state.entries = state.entries.filter(x => x.id !== t.dataset.delentry); persist('Lançamento excluído'); return renderAll(); }
+  if (t.id === 'addConc') {
+    const date = document.getElementById('cDate').value, conta = document.getElementById('cConta').value;
+    if (!date || conta.trim() === '') return toast('Informe data e saldo');
+    state.conc = state.conc.filter(c => c.date !== date);
+    const cx = document.getElementById('cCx').value.trim();
+    state.conc.push({ id: uid(), date, conta: parseMoney(conta), caixinha: cx === '' ? '' : parseMoney(cx), note: document.getElementById('cNote').value });
+    document.getElementById('cConta').value = ''; document.getElementById('cCx').value = ''; document.getElementById('cNote').value = '';
+    persist('Saldo real salvo — projeção atualizada'); return renderAll();
+  }
+  if (t.dataset.delconc) { if (!confirmDel()) return; state.conc = state.conc.filter(c => c.id !== t.dataset.delconc); persist('Conciliação removida'); return renderAll(); }
+  if (t.id === 'goToday') { const r = document.getElementById('todayRow'); if (r) { r.closest('details').open = true; r.scrollIntoView({ behavior: 'smooth', block: 'center' }); } return; }
+  if (t.id === 'quickAdd') return setTab('lanc');
+  if (t.id === 'quickConc') return setTab('conc');
+  if (t.id === 'themeBtn') { const cur = document.documentElement.dataset.theme; state.settings.theme = cur === 'dark' ? 'light' : 'dark'; persist(); return renderAll(); }
+  if (t.id === 'saveHtmlBtn') return saveHtml();
+  if (t.id === 'exportJson') return download(JSON.stringify(state, null, 2), `fluxo-caixa-${todayStr()}.json`, 'application/json');
+  if (t.id === 'resetData') {
+    openDialog('Restaurar exemplo?', '<p>Isto apaga seus lançamentos, conciliações e alterações e volta para os dados da planilha. Salve um HTML/JSON antes se quiser guardar.</p>',
+      [['Cancelar', '', () => { }], ['Restaurar', 'primary', () => { state = seed(); persist('Dados restaurados'); renderAll(); }]]); return;
+  }
+});
+// edição inline das linhas mensais
+document.getElementById('linesTable').addEventListener('change', ev => {
+  const inp = ev.target, row = inp.closest('[data-line]'); if (!row) return;
+  const L = state.lines.find(l => l.id === row.dataset.line), f = inp.dataset.f;
+  if (f === 'value') { L.value = parseMoney(inp.value); inp.value = toInput(L.value); }
+  else if (f === 'active') { L.active = inp.checked; row.classList.toggle('inactive', !L.active); }
+  else if (f === 'day') L.day = Math.max(1, Math.min(31, parseInt(inp.value) || 1));
+  else L[f] = inp.value;
+  if (f === 'mode') inp.className = 'mode-' + inp.value;
+  persist(); renderAll({ keepLines: f !== 'group' });
+});
+document.addEventListener('input', ev => { if (ev.target.closest('#lineEd')) updateLinePreview(); });
+document.addEventListener('input', ev => { const fr = ev.target.closest('[data-form]'); if (fr) updatePreview(fr.dataset.form); });
+document.addEventListener('change', ev => {
+  const t = ev.target;
+  const fr = t.closest('[data-form]'); if (fr) updatePreview(fr.dataset.form);
+  if (t.closest && t.closest('#lineEd')) updateLinePreview();
+  if (t.id === 'gHideCols') { state.settings.gridHideCols = t.checked; persist(); gridScrollToday = true; renderPlanilha(); }
+  if (t.id === 'gHideZero') { state.settings.gridHideZero = t.checked; persist(); renderPlanilha(); }
+  if (t.id === 'onlyMov') { state.settings.onlyMov = t.checked; persist(); renderFluxo(); }
+  if (t.id === 'entryFilter') renderLanc();
+  if (t.id === 'cDate') renderConc();
+  if (t.dataset.invov) { const v = t.value.trim(); if (v) state.invoiceOverrides[t.dataset.invov] = parseMoney(v); else delete state.invoiceOverrides[t.dataset.invov]; persist('Fatura atualizada'); renderAll(); }
+  if (t.dataset.s) {
+    const k = t.dataset.s, s = state.settings;
+    if (k === 'weekendShift') s[k] = t.checked; else if (k === 'minAlert' || k === 'yieldPct') s[k] = parseMoney(t.value);
+    else if (['cardClose', 'cardDue', 'months'].includes(k)) s[k] = Math.max(1, parseInt(t.value) || 1);
+    else if (t.value) s[k] = t.value;
+    persist('Ajuste salvo'); t.blur(); renderAll();
+  }
+  if (t.id === 'importJson' && t.files[0]) {
+    t.files[0].text().then(txt => { try { const m = txt.match(/<script id="app-state" type="application\/json">([\s\S]*?)<\/script>/); const d = JSON.parse(m ? m[1] : txt); if (!d || !d.lines) throw 0; state = d; persist('Dados importados'); renderAll(); } catch (e) { toast('Arquivo inválido'); } });
+  }
+});
+window.addEventListener('resize', () => { clearTimeout(window._rz); window._rz = setTimeout(renderChart, 150); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => renderAll());
+
+/* ============================================================
+   8) SALVAR HTML (com janela para escolher o local)
+   ============================================================ */
+function buildHtml() {
+  const json = JSON.stringify({ ...state, savedAt: Date.now() }).replace(/</g, '\\u003c');
+  return PRISTINE.replace(/(<script id="app-state" type="application\/json">)[\s\S]*?(<\/script>)/, (_, a, b) => a + json + b);
+}
+async function saveHtml() {
+  state.savedAt = Date.now(); persist();
+  const html = buildHtml(), name = `fluxo-caixa-${todayStr()}.html`;
+  if (window.showSaveFilePicker) {
+    try {
+      const h = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'Página HTML', accept: { 'text/html': ['.html'] } }] });
+      const w = await h.createWritable(); await w.write(html); await w.close(); toast('Arquivo salvo ✓'); return;
+    } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  // Safari / Firefox / celular: o navegador pergunta onde salvar (ou salva em Downloads, conforme configuração)
+  download(html, name, 'text/html'); toast('Download iniciado — no celular, escolha "Salvar em Arquivos"');
+}
+function download(text, name, type) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+/* ============================================================
+   9) INÍCIO
+   ============================================================ */
+renderTabs(); renderAll();
+// PWA: funciona offline e permite instalar quando aberto por link https (não por arquivo)
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; document.getElementById('installBtn').hidden = false; });
+document.getElementById('installBtn').addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; document.getElementById('installBtn').hidden = true; });
+if (tab === 'fluxo') setTimeout(() => document.getElementById('todayRow')?.scrollIntoView({ block: 'center' }), 50);
+// virada do dia com o app aberto: atualiza o "hoje" e o histórico
+let lastDay = todayStr(); setInterval(() => { if (todayStr() !== lastDay) { lastDay = todayStr(); renderAll(); } }, 60000);
+</script>
+</body>
+</html>
