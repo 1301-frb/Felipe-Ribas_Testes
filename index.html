@@ -518,7 +518,7 @@ dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn sm primary" data-savehtml="1">⬇ Salvar HTML (com dados)</button>
           <button class="btn sm" id="exportJson">Exportar JSON</button>
-          <label class="btn sm">Importar (JSON ou HTML salvo)<input type="file" id="importJson" accept=".json,.html,.htm,application/json,text/html" hidden></label>
+          <span class="tiny muted" title="Se não for a versão mais nova, feche e abra o app de novo">Versão do app: <b>19</b></span> <label class="btn sm">Importar (JSON ou HTML salvo)<input type="file" id="importJson" accept=".json,.html,.htm,application/json,text/html" hidden></label>
           <button class="btn sm danger" id="resetData">Restaurar exemplo da planilha</button>
         </div>
         <p class="hint">Dica: no celular, salve o HTML no Drive/iCloud e abra pelo navegador. Os dados de cada aparelho ficam no navegador dele; para levar de um para outro, use "Salvar HTML" e abra o arquivo no outro aparelho.</p>
