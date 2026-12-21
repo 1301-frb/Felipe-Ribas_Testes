@@ -204,7 +204,8 @@ table.grid .past.has{font-style:normal}
 table.grid thead th.past{background:color-mix(in srgb,var(--past) 15%,var(--surface-2))}
 table.grid .tcol{box-shadow:inset 2px 0 0 var(--accent),inset -2px 0 0 var(--accent)}
 table.grid thead tr.d th.tcol,table.grid thead th.tcol{background:var(--accent);color:#fff} table.grid thead th.tcol b{color:#fff}
-table.grid .mstart{border-left:2px solid var(--faint)}
+table.grid .mstart{border-left:3px solid color-mix(in srgb,var(--text) 55%,transparent)!important}
+table.grid thead tr.m th.mstart{border-left:3px solid color-mix(in srgb,var(--text) 55%,transparent)!important}
 /* barras de comando fixas no topo (abaixo do cabeçalho) */
 .cmdbar{position:sticky;top:var(--hdr,0px);z-index:15;background:var(--bg);padding:8px 0;margin-top:-8px}
 .gbar{display:flex;flex-direction:column;gap:8px;margin:0 0 10px}
@@ -849,10 +850,12 @@ function renderPlanilha() {
     }
   }
   gridIds = {}; for (const k in cell) for (const d in cell[k]) if (cell[k][d].ids) gridIds[k + '|' + d] = cell[k][d].ids;
-  const mStart = d => P(d).d === 1 || d === g.from;
+  // barra divisória: primeiro dia visível de cada mês (funciona também com colunas escondidas)
+  const firstVis = new Set(); days.forEach((r, i) => { if (i && r.date.slice(0, 7) !== days[i - 1].date.slice(0, 7)) firstVis.add(r.date); });
+  const mStart = d => firstVis.has(d);
   const colCls = r => [r.past ? 'past' : '', r.today ? 'tcol' : '', (dow(r.date) % 6 === 0) ? 'we' : '', mStart(r.date) ? 'mstart' : ''].join(' ');
   // cabeçalho: meses + dias
-  let mh = '', cur = null, cnt = 0; const flush = () => { if (cur) mh += `<th colspan="${cnt}" class="${cur < today.slice(0, 7) ? 'past' : ''} mstart"><span class="msticky">${monthName(cur)}</span></th>`; };
+  let mh = '', cur = null, cnt = 0; const flush = () => { if (cur) mh += `<th colspan="${cnt}" class="${cur < today.slice(0, 7) ? 'past' : ''} ${mh ? 'mstart' : ''}"><span class="msticky">${monthName(cur)}</span></th>`; };
   for (const r of days) { const M = r.date.slice(0, 7); if (M !== cur) { flush(); cur = M; cnt = 0; } cnt++; } flush();
   let h = `<table class="grid"><thead><tr class="m"><th class="c1">Descrição</th><th class="c2">Total</th>${mh}</tr>
     <tr class="d"><th class="c1" style="font-weight:500;color:var(--muted)">clique para editar</th><th class="c2" style="font-weight:500;color:var(--muted)">no período</th>${days.map(r => `<th class="${colCls(r)}" ${r.today ? 'id="gTodayCol"' : ''}><b>${pad(P(r.date).d)}/${pad(P(r.date).m)}</b>${WD[dow(r.date)]}</th>`).join('')}</tr></thead><tbody>`;
@@ -862,7 +865,7 @@ function renderPlanilha() {
     return `<tr class="${cls}"><td class="c1" ${onName || ''} title="${esc(name)}"><span class="nm">${esc(name)}</span>${sub ? `<span class="cat">${esc(sub)}</span>` : ''}</td><td class="c2">${tot ? num2(tot) : ''}</td>${days.map(r => {
       const c = vals[r.date]; return `<td class="v ${colCls(r)} ${c && c.v ? 'has' : ''} ${c?.edited ? 'edited' : ''}" data-gc="${key}|${r.date}">${c && c.v ? num2(c.v) : ''}</td>`; }).join('')}</tr>`;
   };
-  const sec = t => `<tr class="sec"><td class="c1">${t}</td><td class="c2"></td><td colspan="${days.length}"></td></tr>`;
+  const sec = t => `<tr class="sec"><td class="c1">${t}</td><td class="c2"></td>${days.map(r => `<td class="${mStart(r.date) ? 'mstart' : ''}"></td>`).join('')}</tr>`;
   const modeTxt = { conta: '', cartao: ' · 💳 cartão', provisao: ' · 🐷 provisão' };
   const lineRow = l => rowHTML(l.id, l.name, `${l.group || ''}${modeTxt[l.mode] || ''}${l.plan === 'parcelado' ? ` · ${l.n}× de ${num2(splitParcels(+l.total, +l.n || 1)[0])}` : l.plan === 'pontual' ? ' · pontual' : ''}`, `${l.kind} ${l.mode} ${l.active ? '' : 'inactive'}`, `data-editline="${l.id}"`);
   h += sec('Entradas') + state.lines.filter(l => l.kind === 'in').map(lineRow).join('') + rowHTML('__contaIn', 'Outras entradas', 'lançamentos avulsos', 'in');
