@@ -637,7 +637,7 @@ function seed() {
       L('out', 'VEÍCULO', 'IPVA', 0, 'conta', 'conta', 20, { plan: 'parcelado', total: 0, n: 3, start: '' }),
       L('out', 'LAZER', 'Diversos', 0, 'cartão', 'cartao', 20),
     ],
-    entries: seedCardDebt(),
+    entries: seedCardDebt(), migrations: ['v2', 'v3'],
     conc: [{ id: uid(), date: t, conta: 0, caixinha: '', note: 'Valor inicial — troque pelo seu saldo real' }],
     overrides: {},       // "idLinha|AAAA-MM" -> {date, value, skip}
     invoiceOverrides: {} // "AAAA-MM" -> valor real da fatura
@@ -660,9 +660,15 @@ let state;
   state.overrides = state.overrides || {}; state.invoiceOverrides = state.invoiceOverrides || {};
   state.migrations = state.migrations || [];
   if (!state.migrations.includes('v2')) {   // versão 2: IPVA parcelado + faturas já comprometidas (da sua planilha)
-    if (!state.entries.some(e => e.seed === 'card-debt')) state.entries.push(...seedCardDebt());
+    // (as compras do cartão agora entram pela versão 3)
     state.migrations.push('v2');
   }
+  if (!state.migrations.includes('v3')) {   // versão 3: troca a estimativa "Compras já parceladas (planilha)" pelas compras reais da fatura
+    state.entries = state.entries.filter(e => e.seed !== 'card-debt');
+    for (const e of seedCardDebt()) if (!state.entries.some(x => x.id === e.id)) state.entries.push(e);
+    state.migrations.push('v3');
+  }
+  for (const e of state.entries) if (e.lineName) { const L = state.lines.find(l => l.name === e.lineName); if (!e.lineId && L) e.lineId = L.id; delete e.lineName; }
 })();
 let saveTimer;
 function persist(msg) {
@@ -917,7 +923,7 @@ function renderPlanilha() {
   h += sec('Gastos');
   const outs = state.lines.filter(l => l.kind === 'out'), groups = [...new Set(outs.map(l => l.group || '—'))];
   for (const gname of groups) h += outs.filter(l => (l.group || '—') === gname).map(lineRow).join('');
-  h += rowHTML('__conta', 'Outros gastos na conta', 'lançamentos avulsos', 'out') + rowHTML('__cartao', 'Compras no cartão', 'parcelas avulsas · na fatura', 'out cartao') + rowHTML('__prov', 'Uso da caixinha', 'provisões', 'out provisao');
+  h += rowHTML('__conta', 'Outros gastos na conta', 'lançamentos avulsos', 'out') + rowHTML('__cartao', 'Outras compras no cartão', 'sem linha própria · já dentro da fatura', 'out cartao') + rowHTML('__prov', 'Uso da caixinha', 'provisões', 'out provisao');
   h += rowHTML('__fatura', '💳 Fatura do cartão', `fecha ${st.cardClose} · vence ${st.cardDue}`, 'fatura');
   // rodapé de totais
   const tot = (name, f, cls = '') => `<tr class="tot ${cls}"><td class="c1">${name}</td><td class="c2">${cls.includes('saldo') ? '' : num2(days.reduce((s, r) => s + f(r), 0))}</td>${days.map(r => { const v = f(r); return `<td class="v ${colCls(r)} ${v < 0 ? 'neg' : ''} ${cls.includes('saldo') && v !== null && v < st.minAlert && !r.past ? 'low' : ''}">${v === null ? '—' : v || cls.includes('saldo') ? num2(v) : ''}</td>`; }).join('')}</tr>`;
