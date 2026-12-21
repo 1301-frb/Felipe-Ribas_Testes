@@ -272,7 +272,8 @@ dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
   .bottom-nav{gap:2px}
   .bottom-nav button{flex:1;min-width:0;border:none;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:.66rem;color:var(--muted);padding:6px 0 4px;cursor:pointer;font-weight:600;border-radius:14px;position:relative;white-space:nowrap}
   .bottom-nav button{border:2px solid transparent;margin:0 1px}
-  .bottom-nav button .ic{font-size:1.2rem;line-height:1;transition:transform .15s}
+  .bottom-nav button .ic{font-size:1.2rem;line-height:1;height:1.25rem;display:grid;place-items:center;transition:transform .15s}
+  .bottom-nav button{line-height:1.1;justify-content:flex-start}
   .bottom-nav button.active{color:#2563eb;background:color-mix(in srgb,#2563eb 10%,var(--surface));border-color:#2563eb;font-weight:800;box-shadow:0 2px 8px color-mix(in srgb,#2563eb 25%,transparent)}
   .bottom-nav button.active .ic{transform:scale(1.15)}
   .ltable{display:none} .mlist{display:block}
@@ -730,7 +731,7 @@ function compute() {
 /* ============================================================
    5) RENDER
    ============================================================ */
-const TABS = [['planilha', 'Planilha diária', '📊', 'Planilha'], ['fluxo', 'Visão diária', '📅', 'Dia a dia'], ['gastos', 'Gastos mensais', '💱', 'Gastos'], ['lanc', 'Lançamentos & Cartão', '💳', 'Cartão'], ['prov', 'Provisões', '🐷', 'Caixinha'], ['conc', 'Conciliação', '⚖️', 'Conciliar'], ['ajustes', 'Ajustes & Ideias', '⚙️', 'Ajustes']];
+const TABS = [['planilha', 'Planilha diária', '📊', 'Planilha'], ['fluxo', 'Visão diária', '📅', 'Dia a dia'], ['gastos', 'Entradas e gastos', '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 20V7M3.5 10.5 7 6l3.5 4.5" fill="none" stroke="#059669" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 4v13M13.5 13.5 17 18l3.5-4.5" fill="none" stroke="#e11d48" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>', 'Entradas<br>e gastos'], ['lanc', 'Lançamentos & Cartão', '💳', 'Cartão'], ['prov', 'Provisões', '🐷', 'Caixinha'], ['conc', 'Conciliação', '⚖️', 'Conciliar'], ['ajustes', 'Ajustes & Ideias', '⚙️', 'Ajustes']];
 let tab = (location.hash || '#planilha').slice(1); if (!TABS.some(t => t[0] === tab)) tab = 'planilha';
 let calc;
 function renderTabs() {
