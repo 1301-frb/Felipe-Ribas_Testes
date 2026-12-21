@@ -518,7 +518,7 @@ dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn sm primary" data-savehtml="1">⬇ Salvar HTML (com dados)</button>
           <button class="btn sm" id="exportJson">Exportar JSON</button>
-          <span class="tiny muted" title="Se não for a versão mais nova, feche e abra o app de novo">Versão do app: <b>19</b></span> <label class="btn sm">Importar (JSON ou HTML salvo)<input type="file" id="importJson" accept=".json,.html,.htm,application/json,text/html" hidden></label>
+          <span class="tiny muted" title="Se não for a versão mais nova, feche e abra o app de novo">Versão do app: <b>20</b></span> <label class="btn sm">Importar (JSON ou HTML salvo)<input type="file" id="importJson" accept=".json,.html,.htm,application/json,text/html" hidden></label>
           <button class="btn sm danger" id="resetData">Restaurar exemplo da planilha</button>
         </div>
         <p class="hint">Dica: no celular, salve o HTML no Drive/iCloud e abra pelo navegador. Os dados de cada aparelho ficam no navegador dele; para levar de um para outro, use "Salvar HTML" e abra o arquivo no outro aparelho.</p>
@@ -637,7 +637,7 @@ function seed() {
       L('out', 'VEÍCULO', 'IPVA', 0, 'conta', 'conta', 20, { plan: 'parcelado', total: 0, n: 3, start: '' }),
       L('out', 'LAZER', 'Diversos', 0, 'cartão', 'cartao', 20),
     ],
-    entries: seedCardDebt(), migrations: ['v2', 'v3'],
+    entries: seedCardDebt(), migrations: ['v2', 'v3', 'v4'],
     conc: [{ id: uid(), date: t, conta: 0, caixinha: '', note: 'Valor inicial — troque pelo seu saldo real' }],
     overrides: {},       // "idLinha|AAAA-MM" -> {date, value, skip}
     invoiceOverrides: {} // "AAAA-MM" -> valor real da fatura
@@ -667,6 +667,10 @@ let state;
     state.entries = state.entries.filter(e => e.seed !== 'card-debt');
     for (const e of seedCardDebt()) if (!state.entries.some(x => x.id === e.id)) state.entries.push(e);
     state.migrations.push('v3');
+  }
+  if (!state.migrations.includes('v4')) {   // versão 4: compras da fatura ficam todas juntas na linha "Compras em aberto"
+    for (const e of state.entries) if (/^nu2701-/.test(e.id)) e.lineId = '';
+    state.migrations.push('v4');
   }
   for (const e of state.entries) if (e.lineName) { const L = state.lines.find(l => l.name === e.lineName); if (!e.lineId && L) e.lineId = L.id; delete e.lineName; }
 })();
@@ -927,7 +931,7 @@ function renderPlanilha() {
   // cartão: cada gasto aparece UMA vez, dentro da fatura (no dia do vencimento). O detalhe abre/fecha.
   const fo = !!st.gridFatOpen;
   h += rowHTML('__fatura', `💳 Fatura do cartão ${fo ? '▾' : '▸'}`, `${fo ? 'toque para fechar' : 'toque para ver o que tem dentro'} · vence dia ${st.cardDue}`, 'fatura', 'data-fattoggle="1" style="cursor:pointer"');
-  if (fo) h += cards.map(l => lineRow(l).replace('<tr class="', '<tr class="det ')).join('') + rowHTML('__cartao', 'Compras sem linha própria', 'parcelas e avulsas', 'det out cartao');
+  if (fo) h += rowHTML('__cartao', 'Compras em aberto', 'já feitas · parcelas e avulsas', 'det out cartao') + cards.map(l => lineRow(l).replace('<tr class="', '<tr class="det ')).join('');
   // rodapé de totais
   const tot = (name, f, cls = '') => `<tr class="tot ${cls}"><td class="c1">${name}</td><td class="c2">${cls.includes('saldo') ? '' : num2(days.reduce((s, r) => s + f(r), 0))}</td>${days.map(r => { const v = f(r); return `<td class="v ${colCls(r)} ${v < 0 ? 'neg' : ''} ${cls.includes('saldo') && v !== null && v < st.minAlert && !r.past ? 'low' : ''}">${v === null ? '—' : v || cls.includes('saldo') ? num2(v) : ''}</td>`; }).join('')}</tr>`;
   const jur = r => (cell.__juros || {})[r.date]?.v || 0;
