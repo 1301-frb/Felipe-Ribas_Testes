@@ -209,6 +209,25 @@ table.grid thead tr.m th.mstart{border-left:3px solid color-mix(in srgb,var(--te
 /* barras de comando fixas no topo (abaixo do cabeçalho) */
 .cmdbar{position:sticky;top:var(--hdr,0px);z-index:15;background:var(--bg);padding:8px 0;margin-top:-8px}
 .gbar{display:flex;flex-direction:column;gap:8px;margin:0 0 10px}
+/* Planilha: a página fica parada e só a tabela rola (sem rolagem dupla) */
+html.lock,html.lock body{overflow:hidden;height:100%;overscroll-behavior:none}
+html.lock main{padding-bottom:0}
+html.lock #v-planilha .help{display:none}
+/* barras de rolagem da tabela grossas e visíveis */
+.gwrap{scrollbar-width:auto;scrollbar-color:color-mix(in srgb,var(--accent) 55%,transparent) var(--surface-2)}
+.gwrap::-webkit-scrollbar{width:14px;height:14px}
+.gwrap::-webkit-scrollbar-track{background:var(--surface-2);border-radius:10px}
+.gwrap::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--accent) 55%,transparent);border-radius:10px;border:3px solid var(--surface-2)}
+.gwrap::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+.gwrap::-webkit-scrollbar-corner{background:var(--surface-2)}
+/* controle deslizante para andar pelos dias */
+.hscroll{display:flex;align-items:center;gap:8px;margin-top:8px;padding:6px 10px;background:var(--surface);border:1px solid var(--border);border-radius:999px;box-shadow:var(--shadow)}
+.hscroll[hidden]{display:none}
+.hscroll input[type=range]{flex:1;min-width:0;-webkit-appearance:none;appearance:none;height:10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);outline:none}
+.hscroll input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:26px;border-radius:999px;background:var(--accent);border:3px solid var(--surface);box-shadow:0 2px 6px rgba(0,0,0,.25);cursor:grab}
+.hscroll input[type=range]::-moz-range-thumb{width:34px;height:26px;border-radius:999px;background:var(--accent);border:3px solid var(--surface);cursor:grab}
+.hs-lbl{font-size:.78rem;font-weight:700;color:var(--muted);min-width:92px;text-align:right}
+.hscroll .btn.sm{padding:4px 9px}
 .gbar .grow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .zoom{display:inline-flex;align-items:center;gap:4px}
 .zoom span{min-width:44px;text-align:center;font-size:.8rem;font-weight:700;color:var(--muted)}
@@ -308,7 +327,7 @@ dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
   .toolbar.cmdbar{gap:6px} .toolbar .lg,.toolbar .legend,#quickAdd,#quickConc{display:none} .toolbar .so{display:inline} .toolbar.cmdbar{flex-wrap:nowrap} .toolbar .toggle{white-space:nowrap;font-size:.8rem} .toolbar .btn.sm{padding:5px 8px;white-space:nowrap;flex:none}
   .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
   #saveHtmlBtn{display:none}
-  .gwrap{max-height:calc(100vh - 140px);max-height:calc(100dvh - 140px)}
+  .hs-lbl{min-width:0;font-size:.72rem}
   .gbar{gap:6px} .gbar .toggle{font-size:.78rem}
   .gwrap{--cw:76px;--c1w:124px;--c2w:0px;--fs:.76rem;--hh:26px}
   table.grid .c1{white-space:normal;line-height:1.2}
@@ -348,7 +367,8 @@ dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
         <div class="seg" id="gSpan"><button data-span="1">1<span class="lg"> mês</span><span class="so">m</span></button><button data-span="3">3<span class="lg"> meses</span><span class="so">m</span></button><button data-span="0">Tudo</button></div>
         <details class="gopts"><summary class="btn sm" title="Filtros">☰<span class="lg"> Filtros</span></summary><div class="gopts-pop">
           <label class="toggle"><input type="checkbox" id="gHideZero"> Esconder linhas sem valor</label>
-          <label class="toggle"><input type="checkbox" id="gHideCols"> Esconder colunas sem valor</label></div></details>
+          <label class="toggle"><input type="checkbox" id="gHideCols"> Esconder colunas sem valor</label>
+          <button class="btn sm" id="gHelp" type="button">ⓘ Como usar a planilha</button></div></details>
         <div class="spacer"></div>
       </div>
     </div>
@@ -363,6 +383,12 @@ dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
       </ul>
     </details>
     <div class="gwrap" id="gwrap"></div>
+    <div class="hscroll" id="hscroll" title="Arraste para andar pelos dias">
+      <button class="btn sm" id="hsPrev" aria-label="Voltar dias">◀</button>
+      <input type="range" id="hsRange" min="0" max="1000" value="0" aria-label="Rolar dias">
+      <button class="btn sm" id="hsNext" aria-label="Avançar dias">▶</button>
+      <span class="hs-lbl num" id="hsLbl"></span>
+    </div>
   </section>
 
   <!-- ================= VISÃO DIÁRIA ================= -->
@@ -877,7 +903,7 @@ function renderPlanilha() {
   let mh = '', cur = null, cnt = 0; const flush = () => { if (cur) mh += `<th colspan="${cnt}" class="${cur < today.slice(0, 7) ? 'past' : ''} ${mh ? 'mstart' : ''}"><span class="msticky">${monthName(cur)}</span></th>`; };
   for (const r of days) { const M = r.date.slice(0, 7); if (M !== cur) { flush(); cur = M; cnt = 0; } cnt++; } flush();
   let h = `<table class="grid"><thead><tr class="m"><th class="c1">Descrição</th><th class="c2">Total</th>${mh}</tr>
-    <tr class="d"><th class="c1" style="font-weight:500;color:var(--muted)">clique para editar</th><th class="c2" style="font-weight:500;color:var(--muted)">no período</th>${days.map(r => `<th class="${colCls(r)}" ${r.today ? 'id="gTodayCol"' : ''}><b>${pad(P(r.date).d)}/${pad(P(r.date).m)}</b>${WD[dow(r.date)]}</th>`).join('')}</tr></thead><tbody>`;
+    <tr class="d"><th class="c1" style="font-weight:500;color:var(--muted)">clique para editar</th><th class="c2" style="font-weight:500;color:var(--muted)">no período</th>${days.map(r => `<th class="${colCls(r)}" data-d="${r.date}" ${r.today ? 'id="gTodayCol"' : ''}><b>${pad(P(r.date).d)}/${pad(P(r.date).m)}</b>${WD[dow(r.date)]}</th>`).join('')}</tr></thead><tbody>`;
   const rowHTML = (key, name, sub, cls, onName) => {
     const vals = cell[key] || {}, tot = r2(Object.values(vals).reduce((s, c) => s + c.v, 0));
     if (st.gridHideZero && !tot && !cls.includes('tot')) return '';
@@ -913,11 +939,29 @@ function applyGridLayout() {
   const wrap = document.getElementById('gwrap'); if (!wrap) return;
   wrap.style.setProperty('--gz', gridZoom());
   document.getElementById('gZoomLbl').textContent = Math.round(gridZoom() * 100) + '%';
-  // no celular a tabela ocupa o espaço entre a barra de comandos e a barra de abas
-  if (innerWidth < 860 && tab === 'planilha') {
-    const hdr = document.querySelector('header.top').offsetHeight, bar = document.querySelector('.gbar').offsetHeight, nav = document.getElementById('bottomNav').offsetHeight;
-    wrap.style.maxHeight = Math.max(260, innerHeight - hdr - bar - nav - 24) + 'px';
-  } else wrap.style.maxHeight = '';
+  // a tabela ocupa exatamente o espaço livre da tela: a página não rola, só a tabela
+  document.documentElement.classList.toggle('lock', tab === 'planilha');
+  if (tab === 'planilha') {
+    window.scrollTo(0, 0);
+    const top = wrap.getBoundingClientRect().top, hs = document.getElementById('hscroll'), nav = document.getElementById('bottomNav');
+    const navH = getComputedStyle(nav).display === 'none' ? 0 : nav.offsetHeight;
+    const h = innerHeight - top - (hs.hidden ? 0 : hs.offsetHeight + 8) - navH - 12;
+    wrap.style.height = wrap.style.maxHeight = Math.max(200, h) + 'px';
+  } else { wrap.style.height = ''; wrap.style.maxHeight = ''; }
+  syncHScroll();
+}
+/* barra deslizante embaixo da tabela, sincronizada com a rolagem horizontal */
+function syncHScroll() {
+  const wrap = document.getElementById('gwrap'), hs = document.getElementById('hscroll'); if (!wrap || !hs) return;
+  const max = wrap.scrollWidth - wrap.clientWidth;
+  const need = max > 4; if (hs.hidden === need) { hs.hidden = !need; }
+  if (!need) return;
+  document.getElementById('hsRange').value = Math.round(wrap.scrollLeft / max * 1000);
+  // mostra qual dia está no começo da área visível
+  const cs = getComputedStyle(wrap), z = gridZoom(), fixed = ((parseFloat(cs.getPropertyValue('--c1w')) || 0) + (parseFloat(cs.getPropertyValue('--c2w')) || 0)) * z;
+  const ths = wrap.querySelectorAll('thead tr.d th[data-d]'); let first = null, last = null;
+  for (const th of ths) { const l = th.offsetLeft - wrap.scrollLeft; if (l + th.offsetWidth > fixed + 4 && l < wrap.clientWidth) { first = first || th.dataset.d; last = th.dataset.d; } }
+  document.getElementById('hsLbl').textContent = first ? `${fmtD(first)} – ${fmtD(last)}` : '';
 }
 function setZoom(z, keepCenter = true) {
   const wrap = document.getElementById('gwrap'), old = gridZoom();
@@ -936,6 +980,14 @@ function zoomFit() {
   if (z < 0.5 && !state.settings.gridHideCols) { state.settings.gridHideCols = true; persist('Dias sem movimento escondidos para caber na tela'); renderPlanilha(); return zoomFit(); }
   setZoom(z, false); wrap.scrollLeft = 0;
 }
+(function hscroll() {
+  const wrap = document.getElementById('gwrap'), rg = document.getElementById('hsRange');
+  wrap.addEventListener('scroll', () => { cancelAnimationFrame(hscroll._r); hscroll._r = requestAnimationFrame(syncHScroll); }, { passive: true });
+  rg.addEventListener('input', () => { wrap.scrollLeft = rg.value / 1000 * (wrap.scrollWidth - wrap.clientWidth); });
+  const step = dir => wrap.scrollBy({ left: dir * wrap.clientWidth * 0.7, behavior: 'smooth' });
+  document.getElementById('hsPrev').addEventListener('click', () => step(-1));
+  document.getElementById('hsNext').addEventListener('click', () => step(1));
+})();
 (function pinch() {
   const wrap = document.getElementById('gwrap'); let d0 = 0, z0 = 1;
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
@@ -1358,6 +1410,7 @@ document.addEventListener('click', ev => {
   if (t.dataset.plan) { document.querySelectorAll('#lePlan button').forEach(b => b.classList.toggle('on', b === t)); document.getElementById('lePlanM').hidden = t.dataset.plan !== 'mensal'; document.getElementById('lePlanP').hidden = t.dataset.plan !== 'parcelado'; document.getElementById('lePlanO').hidden = t.dataset.plan !== 'pontual'; document.getElementById('leDay').closest('label').hidden = t.dataset.plan === 'pontual'; return updateLinePreview(); }
   if (t.dataset.span != null) { state.settings.gridSpan = +t.dataset.span; persist(); gridScrollToday = true; return renderPlanilha(); }
   if (t.id === 'gPrev' || t.id === 'gNext') { const st = state.settings; st.gridMonth = addMonthsKey(gridRange().m0, t.id === 'gPrev' ? -1 : 1); if (!+st.gridSpan) st.gridSpan = 1; persist(); return renderPlanilha(); }
+  if (t.id === 'gHelp') { t.closest('details').open = false; return openDialog('Como usar a planilha diária', document.querySelector('#v-planilha .help ul').outerHTML.replace('<ul', '<ul class="small"'), [['Entendi', 'primary', () => { }]]); }
   if (t.id === 'gZoomIn') return setZoom(gridZoom() + 0.15);
   if (t.id === 'gZoomOut') return setZoom(gridZoom() - 0.15);
   if (t.id === 'gZoomFit') return zoomFit();
