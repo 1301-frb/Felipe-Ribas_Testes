@@ -191,7 +191,7 @@ table.grid tr.in td.v.has{color:var(--in);font-weight:600}
 table.grid tr.out td.v.has{color:var(--text)}
 table.grid tr.cartao td.v.has{color:var(--card);font-style:italic}
 table.grid tr.provisao td.v.has{color:var(--prov)}
-table.grid tr.fatura td{background:var(--card-soft)} table.grid tr.fatura td.v.has{color:var(--card);font-weight:700}
+table.grid tr.det td.c1{padding-left:22px!important;border-left:4px solid var(--card)!important} table.grid tr.det td{font-size:.92em;opacity:.85} table.grid tr.fatura td{background:var(--card-soft)} table.grid tr.fatura td.v.has{color:var(--card);font-weight:700}
 table.grid tr.tot td{font-weight:700;background:var(--surface-2)}
 table.grid tr.tot.saldo td{background:var(--accent-soft);font-size:1.06em}
 table.grid tr.tot.saldo td.neg,table.grid td.low{color:var(--out)!important}
@@ -921,10 +921,13 @@ function renderPlanilha() {
   const lineRow = l => rowHTML(l.id, l.name, `${l.group || ''}${modeTxt[l.mode] || ''}${l.plan === 'parcelado' ? ` · ${l.n}× de ${num2(splitParcels(+l.total, +l.n || 1)[0])}` : l.plan === 'pontual' ? ' · pontual' : ''}`, `${l.kind} ${l.mode} ${l.active ? '' : 'inactive'}`, `data-editline="${l.id}"`);
   h += sec('Entradas') + state.lines.filter(l => l.kind === 'in').map(lineRow).join('') + rowHTML('__contaIn', 'Outras entradas', 'lançamentos avulsos', 'in');
   h += sec('Gastos');
-  const outs = state.lines.filter(l => l.kind === 'out'), groups = [...new Set(outs.map(l => l.group || '—'))];
+  const outs = state.lines.filter(l => l.kind === 'out' && l.mode !== 'cartao'), cards = state.lines.filter(l => l.kind === 'out' && l.mode === 'cartao'), groups = [...new Set(outs.map(l => l.group || '—'))];
   for (const gname of groups) h += outs.filter(l => (l.group || '—') === gname).map(lineRow).join('');
-  h += rowHTML('__conta', 'Outros gastos na conta', 'lançamentos avulsos', 'out') + rowHTML('__cartao', 'Outras compras no cartão', 'sem linha própria · já dentro da fatura', 'out cartao') + rowHTML('__prov', 'Uso da caixinha', 'provisões', 'out provisao');
-  h += rowHTML('__fatura', '💳 Fatura do cartão', `fecha ${st.cardClose} · vence ${st.cardDue}`, 'fatura');
+  h += rowHTML('__conta', 'Outros gastos na conta', 'lançamentos avulsos', 'out') + rowHTML('__prov', 'Uso da caixinha', 'provisões', 'out provisao');
+  // cartão: cada gasto aparece UMA vez, dentro da fatura (no dia do vencimento). O detalhe abre/fecha.
+  const fo = !!st.gridFatOpen;
+  h += rowHTML('__fatura', `💳 Fatura do cartão ${fo ? '▾' : '▸'}`, `${fo ? 'toque para fechar' : 'toque para ver o que tem dentro'} · vence dia ${st.cardDue}`, 'fatura', 'data-fattoggle="1" style="cursor:pointer"');
+  if (fo) h += cards.map(l => lineRow(l).replace('<tr class="', '<tr class="det ')).join('') + rowHTML('__cartao', 'Compras sem linha própria', 'parcelas e avulsas', 'det out cartao');
   // rodapé de totais
   const tot = (name, f, cls = '') => `<tr class="tot ${cls}"><td class="c1">${name}</td><td class="c2">${cls.includes('saldo') ? '' : num2(days.reduce((s, r) => s + f(r), 0))}</td>${days.map(r => { const v = f(r); return `<td class="v ${colCls(r)} ${v < 0 ? 'neg' : ''} ${cls.includes('saldo') && v !== null && v < st.minAlert && !r.past ? 'low' : ''}">${v === null ? '—' : v || cls.includes('saldo') ? num2(v) : ''}</td>`; }).join('')}</tr>`;
   const jur = r => (cell.__juros || {})[r.date]?.v || 0;
@@ -1408,7 +1411,8 @@ function askConfirm(title, msg) {
    7) EVENTOS
    ============================================================ */
 document.addEventListener('click', ev => {
-  const t = ev.target.closest('button,a,.chip,[data-tab],[data-gc],[data-editline],[data-editentry]'); if (!t) return;
+  const t = ev.target.closest('button,a,.chip,[data-tab],[data-gc],[data-editline],[data-editentry],[data-fattoggle]'); if (!t) return;
+  if (t.dataset.fattoggle) { state.settings.gridFatOpen = !state.settings.gridFatOpen; persist(); return renderPlanilha(); }
   if (t.dataset.tab) return setTab(t.dataset.tab);
   if (t.dataset.gc) { const i = t.dataset.gc.lastIndexOf('|'); return gridCellClick(t.dataset.gc.slice(0, i), t.dataset.gc.slice(i + 1)); }
   if (t.dataset.editline) { if (dlg.open) dlg.close(); return editLine(t.dataset.editline); }
