@@ -516,7 +516,7 @@ dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
   </section>
 </main>
 
-<div class="fab" role="group" aria-label="Adicionar">
+<div class="fab" hidden role="group" aria-label="Adicionar">
   <button class="fab-btn in" data-newline="in" title="Adicionar entrada"><span class="fi">🪙</span>Entrada</button>
   <button class="fab-btn out" data-newline="out" title="Adicionar gasto"><span class="fi">💸</span>Gasto</button>
 </div>
@@ -730,7 +730,7 @@ function compute() {
 /* ============================================================
    5) RENDER
    ============================================================ */
-const TABS = [['planilha', 'Planilha diária', '📊', 'Planilha'], ['fluxo', 'Visão diária', '📅', 'Dia a dia'], ['gastos', 'Gastos mensais', '🧾', 'Gastos'], ['lanc', 'Lançamentos & Cartão', '💳', 'Cartão'], ['prov', 'Provisões', '🐷', 'Caixinha'], ['conc', 'Conciliação', '⚖️', 'Conciliar'], ['ajustes', 'Ajustes & Ideias', '⚙️', 'Ajustes']];
+const TABS = [['planilha', 'Planilha diária', '📊', 'Planilha'], ['fluxo', 'Visão diária', '📅', 'Dia a dia'], ['gastos', 'Gastos mensais', '💱', 'Gastos'], ['lanc', 'Lançamentos & Cartão', '💳', 'Cartão'], ['prov', 'Provisões', '🐷', 'Caixinha'], ['conc', 'Conciliação', '⚖️', 'Conciliar'], ['ajustes', 'Ajustes & Ideias', '⚙️', 'Ajustes']];
 let tab = (location.hash || '#planilha').slice(1); if (!TABS.some(t => t[0] === tab)) tab = 'planilha';
 let calc;
 function renderTabs() {
@@ -738,6 +738,7 @@ function renderTabs() {
   document.getElementById('tabs').innerHTML = mk(false);
   document.getElementById('bottomNav').innerHTML = mk(true);
   document.querySelectorAll('section.view').forEach(s => s.classList.toggle('active', s.id === 'v-' + tab));
+  document.querySelector('.fab').hidden = tab !== 'gastos';   // botões fixos Entrada/Gasto só na tela Gastos
 }
 function setTab(k) { if (k === 'planilha') gridScrollToday = true; tab = k; history.replaceState(null, '', '#' + k); renderTabs(); renderAll(); window.scrollTo(0, 0); setHdr(); }
 
