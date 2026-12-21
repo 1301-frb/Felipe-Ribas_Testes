@@ -519,7 +519,7 @@ dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn sm primary" data-savehtml="1">⬇ Salvar HTML (com dados)</button>
           <button class="btn sm" id="exportJson">Exportar JSON</button>
-          <span class="tiny muted" title="Se não for a versão mais nova, feche e abra o app de novo">Versão do app: <b>22</b></span> <label class="btn sm">Importar (JSON ou HTML salvo)<input type="file" id="importJson" accept=".json,.html,.htm,application/json,text/html" hidden></label>
+          <span class="tiny muted" title="Se não for a versão mais nova, feche e abra o app de novo">Versão do app: <b>23</b></span> <label class="btn sm">Importar (JSON ou HTML salvo)<input type="file" id="importJson" accept=".json,.html,.htm,application/json,text/html" hidden></label>
           <button class="btn sm danger" id="resetData">Restaurar exemplo da planilha</button>
         </div>
         <p class="hint">Dica: no celular, salve o HTML no Drive/iCloud e abra pelo navegador. Os dados de cada aparelho ficam no navegador dele; para levar de um para outro, use "Salvar HTML" e abra o arquivo no outro aparelho.</p>
@@ -638,7 +638,7 @@ function seed() {
       L('out', 'VEÍCULO', 'IPVA', 0, 'conta', 'conta', 20, { plan: 'parcelado', total: 0, n: 3, start: '' }),
       L('out', 'LAZER', 'Diversos', 0, 'cartão', 'cartao', 20),
     ],
-    entries: seedCardDebt(), migrations: ['v2', 'v3', 'v4'],
+    entries: seedCardDebt(), migrations: ['v2', 'v3', 'v4', 'v5'],
     conc: [{ id: uid(), date: t, conta: 0, caixinha: '', note: 'Valor inicial — troque pelo seu saldo real' }],
     overrides: {},       // "idLinha|AAAA-MM" -> {date, value, skip}
     invoiceOverrides: {} // "AAAA-MM" -> valor real da fatura
@@ -672,6 +672,10 @@ let state;
   if (!state.migrations.includes('v4')) {   // versão 4: compras da fatura ficam todas juntas na linha "Compras em aberto"
     for (const e of state.entries) if (/^nu2701-/.test(e.id)) e.lineId = '';
     state.migrations.push('v4');
+  }
+  if (!state.migrations.includes('v5')) {   // versão 5: alteração de data que caiu em outro mês duplicava a entrada -> volta para a data padrão
+    for (const k in state.overrides) { const o = state.overrides[k], M = k.split('|')[1]; if (o.date && o.date.slice(0, 7) !== M) { delete o.date; if (!Object.keys(o).length) delete state.overrides[k]; } }
+    state.migrations.push('v5');
   }
   for (const e of state.entries) if (e.lineName) { const L = state.lines.find(l => l.name === e.lineName); if (!e.lineId && L) e.lineId = L.id; delete e.lineName; }
 })();
@@ -1020,10 +1024,11 @@ function scrollGridToToday() {
 function gridCellClick(key, d) {
   const M = d.slice(0, 7), L = state.lines.find(l => l.id === key);
   const c = (() => { for (const r of calc.rows) if (r.date === d) return r; })();
-  if (key === '__fatura') return showInvoice(M);
+  if (key === '__fatura') { const fe = c && c.evs.find(e => e.ref.t === 'invoice'); return showInvoice(fe ? fe.ref.M : M); }
   if (L) {
-    const has = c && c.evs.some(e => (e.ref.t === 'line' && e.ref.id === key) || (e.ref.t === 'invoice' && e.items.some(i => i.ref.t === 'line' && i.ref.id === key)));
-    if (has) return editLineOccurrence(key, M);
+    // usa o MÊS DE REFERÊNCIA do evento (ex.: salário de fev pago em 01/03 continua sendo o de fev), nunca o mês da data
+    const ev = c && c.evs.find(e => (e.ref.t === 'line' && e.ref.id === key) || (e.ref.t === 'invoice' && e.items.some(i => i.ref.t === 'line' && i.ref.id === key)));
+    if (ev) return editLineOccurrence(key, ev.ref.t === 'line' ? ev.ref.M : ev.items.find(i => i.ref.t === 'line' && i.ref.id === key).ref.M);
     const ids = renderedIdsAt(key, d); if (ids.length === 1) return editEntry(ids[0]); if (ids.length > 1) return setTab('lanc');
     return newEntryAt(d, L);
   }
@@ -1380,7 +1385,7 @@ function editLineOccurrence(lineId, M) {
   const defDate = lineDefDate(L, M);
   openDialog(`${L.name} — ${monthName(M)}`, `
     <p class="muted small" style="margin:0">Altera <b>só este mês</b>. Para mudar todos os meses, edite a linha em Gastos mensais.${L.mode === 'cartao' ? ' Esta linha é de cartão: entra na fatura que vence neste mês.' : ''}</p>
-    ${L.mode === 'cartao' ? '' : `<label class="f">Data<input type="date" id="oDate" value="${o.date || defDate}"></label>`}
+    ${L.mode === 'cartao' ? '' : `<label class="f">Data (dentro de ${monthName(M)})<input type="date" id="oDate" min="${dateInMonth(M, 1)}" max="${dateInMonth(M, 31)}" value="${o.date || defDate}"></label>`}
     <label class="f">Valor previsto (R$)<input id="oVal" inputmode="decimal" value="${toInput(o.value ?? L.value)}"></label>
     <label class="toggle"><input type="checkbox" id="oSkip" ${o.skip ? 'checked' : ''}> Não acontece neste mês</label>
     <p class="hint">Padrão: ${money(+L.value)} no dia ${L.day} · ${esc(L.pay || '')}</p>`,
@@ -1388,7 +1393,9 @@ function editLineOccurrence(lineId, M) {
     ['Cancelar', '', () => { }],
     ['Salvar', 'primary', () => {
       const nv = { value: parseMoney(document.getElementById('oVal').value), skip: document.getElementById('oSkip').checked };
-      const dEl = document.getElementById('oDate'); if (dEl && dEl.value !== defDate) nv.date = dEl.value;
+      const dEl = document.getElementById('oDate');
+      if (dEl && dEl.value && dEl.value.slice(0, 7) !== M) { toast(`Escolha uma data dentro de ${monthName(M)} (assim não duplica)`); return false; }
+      if (dEl && dEl.value && dEl.value !== defDate) nv.date = dEl.value;
       if (nv.value === +L.value) delete nv.value; if (!nv.skip) delete nv.skip;
       if (Object.keys(nv).length) state.overrides[key] = nv; else delete state.overrides[key];
       persist('Alteração salva'); renderAll();
