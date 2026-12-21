@@ -1503,9 +1503,21 @@ document.addEventListener('change', ev => {
     persist('Ajuste salvo'); t.blur(); renderAll();
   }
   if (t.id === 'importJson' && t.files[0]) {
-    t.files[0].text().then(txt => { try { const m = txt.match(/<script id="app-state" type="application\/json">([\s\S]*?)<\/script>/); const d = JSON.parse(m ? m[1] : txt); if (!d || !d.lines) throw 0; state = d; persist('Dados importados'); renderAll(); } catch (e) { toast('Arquivo inválido'); } });
+    t.files[0].text().then(txt => { try { const m = txt.match(/<script id="app-state" type="application\/json">([\s\S]*?)<\/script>/); const d = JSON.parse(m ? m[1] : txt); if (d && d.fluxoPatch) { applyPatch(d); t.value = ''; return; } if (!d || !d.lines) throw 0; state = d; persist('Dados importados'); renderAll(); } catch (e) { toast('Arquivo inválido'); } });
   }
 });
+/* importa um "pacote" (ex.: fatura do cartão) somando aos dados atuais, sem apagar nada que você editou */
+async function applyPatch(d) {
+  const add = (d.addEntries || []).filter(e => !state.entries.some(x => x.id === e.id));
+  const rm = state.entries.filter(e => (d.removeSeeds || []).includes(e.seed));
+  if (!add.length && !rm.length) { toast('Este pacote já foi importado'); return; }
+  const tot = add.reduce((a, e) => a + (+e.value || 0), 0);
+  const ok = await askConfirm(d.title || 'Importar lançamentos', `Adicionar ${add.length} lançamento(s) (total ${money(tot)})` + (rm.length ? ` e trocar ${rm.length} estimativa(s) antigas ("${rm[0].desc}")` : '') + '. Nada mais é alterado.');
+  if (!ok) return;
+  state.entries = state.entries.filter(e => !rm.includes(e));
+  for (const e of add) { const { lineName, ...r } = e; const L = lineName && state.lines.find(l => l.name === lineName); state.entries.push({ ...r, lineId: L ? L.id : '' }); }
+  persist(`${add.length} lançamentos importados`); renderAll();
+}
 function setHdr() { document.documentElement.style.setProperty('--hdr', document.querySelector('header.top').offsetHeight + 'px'); applyGridLayout(); }
 window.addEventListener('resize', setHdr);
 window.addEventListener('resize', () => { clearTimeout(window._rz); window._rz = setTimeout(renderChart, 150); });
