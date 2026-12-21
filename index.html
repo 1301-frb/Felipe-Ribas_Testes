@@ -294,6 +294,7 @@ dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
   .save-state{display:none}
   .fab{left:50%;right:auto;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom))}
   main{padding-bottom:170px}
+  .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
   #saveHtmlBtn{display:none}
   .gwrap{max-height:calc(100vh - 140px);max-height:calc(100dvh - 140px)}
   .gbar{gap:6px} .gbar .toggle{font-size:.78rem}
@@ -640,6 +641,7 @@ function invoiceMonthFor(s) {
 }
 /* valor previsto de uma linha no mês M (null = não acontece nesse mês) */
 function lineBase(L, M) {
+  if (L.plan === 'pontual') return L.start && M === L.start ? (+L.value || 0) : null;   // acontece uma vez só
   if (L.plan === 'parcelado') {
     const n = Math.max(1, parseInt(L.n) || 1); if (!L.start) return null;
     const k = monthDiff(L.start, M); if (k < 0 || k >= n) return null;
@@ -862,7 +864,7 @@ function renderPlanilha() {
   };
   const sec = t => `<tr class="sec"><td class="c1">${t}</td><td class="c2"></td><td colspan="${days.length}"></td></tr>`;
   const modeTxt = { conta: '', cartao: ' · 💳 cartão', provisao: ' · 🐷 provisão' };
-  const lineRow = l => rowHTML(l.id, l.name, `${l.group || ''}${modeTxt[l.mode] || ''}${l.plan === 'parcelado' ? ` · ${l.n}× de ${num2(splitParcels(+l.total, +l.n || 1)[0])}` : ''}`, `${l.kind} ${l.mode} ${l.active ? '' : 'inactive'}`, `data-editline="${l.id}"`);
+  const lineRow = l => rowHTML(l.id, l.name, `${l.group || ''}${modeTxt[l.mode] || ''}${l.plan === 'parcelado' ? ` · ${l.n}× de ${num2(splitParcels(+l.total, +l.n || 1)[0])}` : l.plan === 'pontual' ? ' · pontual' : ''}`, `${l.kind} ${l.mode} ${l.active ? '' : 'inactive'}`, `data-editline="${l.id}"`);
   h += sec('Entradas') + state.lines.filter(l => l.kind === 'in').map(lineRow).join('') + rowHTML('__contaIn', 'Outras entradas', 'lançamentos avulsos', 'in');
   h += sec('Gastos');
   const outs = state.lines.filter(l => l.kind === 'out'), groups = [...new Set(outs.map(l => l.group || '—'))];
@@ -953,7 +955,7 @@ function newEntryAt(d, L, mode, kind) {
 /* Editor completo de uma linha (inclui "valor total em X vezes") */
 function editLine(id, kindForNew) {
   const isNew = !id; const L = isNew ? { id: uid(), kind: kindForNew || 'out', group: kindForNew === 'in' ? 'RENDA' : '', name: '', value: 0, pay: '', mode: 'conta', day: 20, start: '', end: '', active: true, plan: 'mensal', total: '', n: 2 } : state.lines.find(l => l.id === id);
-  const plan = L.plan === 'parcelado' ? 'parcelado' : 'mensal';
+  const plan = ['parcelado', 'pontual'].includes(L.plan) ? L.plan : 'mensal';
   const groups = [...new Set(state.lines.map(l => l.group).filter(Boolean))];
   openDialog(isNew ? (L.kind === 'in' ? 'Nova entrada' : 'Nova despesa') : `Editar: ${L.name}`, `<div id="lineEd" class="form-grid">
     <label class="f" style="grid-column:1/-1">Descrição<input id="leName" value="${esc(L.name)}" placeholder="ex.: IPVA"></label>
@@ -963,7 +965,7 @@ function editLine(id, kindForNew) {
     <label class="f">Dia do mês<input id="leDay" type="number" min="1" max="31" value="${esc(L.day)}"></label>
     <label class="f" style="grid-column:1/-1">De onde sai<input id="lePay" value="${esc(L.pay)}" placeholder="ex.: pix cta itau"></label>
     <div class="planbox" style="grid-column:1/-1">
-      <div class="seg" id="lePlan"><button type="button" data-plan="mensal" class="${plan === 'mensal' ? 'on' : ''}">Todo mês (valor fixo)</button><button type="button" data-plan="parcelado" class="${plan === 'parcelado' ? 'on' : ''}">Parcelado (total ÷ vezes)</button></div>
+      <div class="seg" id="lePlan"><button type="button" data-plan="mensal" class="${plan === 'mensal' ? 'on' : ''}">Todo mês (valor fixo)</button><button type="button" data-plan="parcelado" class="${plan === 'parcelado' ? 'on' : ''}">Parcelado (total ÷ vezes)</button><button type="button" data-plan="pontual" class="${plan === 'pontual' ? 'on' : ''}">Pontual (uma vez)</button></div>
       <div class="form-grid" id="lePlanM" ${plan === 'mensal' ? '' : 'hidden'}>
         <label class="f">Valor mensal (R$)<input id="leValue" inputmode="decimal" value="${toInput(L.value)}"></label>
         <label class="f">Início (opcional)<input id="leStart" type="month" value="${esc(plan === 'mensal' ? L.start : '')}"></label>
@@ -972,6 +974,9 @@ function editLine(id, kindForNew) {
         <label class="f">Valor total (R$)<input id="leTotal" inputmode="decimal" value="${toInput(L.total || (plan === 'mensal' && L.value ? L.value * 12 : ''))}"></label>
         <label class="f">Em quantas vezes<input id="leN" type="number" min="1" max="120" value="${esc(L.n || 1)}"></label>
         <label class="f">1º mês<input id="leStartP" type="month" value="${esc(L.start || addMonthsKey(todayStr().slice(0, 7), 1))}"></label></div>
+      <div class="form-grid" id="lePlanO" ${plan === 'pontual' ? '' : 'hidden'}>
+        <label class="f">Valor (R$)<input id="leValueO" inputmode="decimal" value="${toInput(L.value)}"></label>
+        <label class="f">Data<input id="leDateO" type="date" value="${esc(plan === 'pontual' && L.start ? dateInMonth(L.start, L.day) : todayStr())}"></label></div>
       <div class="hint" id="lePrev" style="margin:0"></div>
     </div>
     <label class="toggle" style="grid-column:1/-1"><input type="checkbox" id="leActive" ${L.active ? 'checked' : ''}> Ativa (entra nas contas)</label></div>`,
@@ -981,18 +986,24 @@ function editLine(id, kindForNew) {
       const v = id => document.getElementById(id).value, p = document.querySelector('#lePlan .on').dataset.plan;
       if (!v('leName').trim()) { toast('Dê um nome para a linha'); return false; }
       Object.assign(L, { name: v('leName').trim(), group: v('leGroup').trim().toUpperCase(), kind: v('leKind'), mode: v('leKind') === 'in' && v('leMode') === 'provisao' ? 'conta' : v('leMode'), day: Math.max(1, Math.min(31, parseInt(v('leDay')) || 1)), pay: v('lePay'), active: document.getElementById('leActive').checked, plan: p });
-      if (p === 'parcelado') { L.total = parseMoney(v('leTotal')); L.n = Math.max(1, parseInt(v('leN')) || 1); L.start = v('leStartP'); L.end = ''; L.value = splitParcels(L.total, L.n)[0]; if (!L.start) { toast('Informe o 1º mês'); return false; } }
+      if (!L.group) L.group = p === 'pontual' ? 'PONTUAIS' : 'OUTROS';
+      if (p === 'pontual') { L.value = parseMoney(v('leValueO')); const d = v('leDateO'); if (!d) { toast('Informe a data'); return false; } L.start = d.slice(0, 7); L.day = P(d).d; L.end = ''; L.n = 1; L.total = L.value; }
+      else if (p === 'parcelado') { L.total = parseMoney(v('leTotal')); L.n = Math.max(1, parseInt(v('leN')) || 1); L.start = v('leStartP'); L.end = ''; L.value = splitParcels(L.total, L.n)[0]; if (!L.start) { toast('Informe o 1º mês'); return false; } }
       else { L.value = parseMoney(v('leValue')); L.start = v('leStart'); L.end = v('leEnd'); }
       if (isNew) state.lines.push(L);
       persist(isNew ? 'Linha criada' : 'Linha salva'); renderAll();
     }]]);
+  if (plan === 'pontual') document.getElementById('leDay').closest('label').hidden = true;
   updateLinePreview();
   if (isNew) setTimeout(() => document.getElementById('leName').focus(), 50);
 }
 function updateLinePreview() {
   const el = document.getElementById('lePrev'); if (!el) return;
   const p = document.querySelector('#lePlan .on').dataset.plan, day = document.getElementById('leDay').value || 1;
-  if (p === 'parcelado') {
+  if (p === 'pontual') {
+    const v = parseMoney(document.getElementById('leValueO').value), d = document.getElementById('leDateO').value;
+    el.innerHTML = d ? `<b>${money(v)}</b> uma única vez, em <b>${fmtDY(d)}</b> (${WD[dow(d)]}). Não se repete nos outros meses.` : 'Informe o valor e a data.';
+  } else if (p === 'parcelado') {
     const t = parseMoney(document.getElementById('leTotal').value), n = Math.max(1, parseInt(document.getElementById('leN').value) || 1), s0 = document.getElementById('leStartP').value;
     el.innerHTML = t && s0 ? `<b>${n}× de ${money(splitParcels(t, n)[0])}</b> no dia ${day}, de <b>${mShort(s0)}</b> até <b>${mShort(addMonthsKey(s0, n - 1))}</b>. Total ${money(t)}.` : 'Informe o valor total, as vezes e o 1º mês.';
   } else { const v = parseMoney(document.getElementById('leValue').value); el.innerHTML = `<b>${money(v)}</b> todo mês no dia ${day} (${money(v * 12)} por ano).`; }
@@ -1039,7 +1050,7 @@ function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(Math.abs(r
 
 /* ---------- Gastos mensais (linhas editáveis) ---------- */
 /* valor "típico" da linha para os totais: mensal = valor; parcelado = valor da parcela */
-const lineMonthly = l => l.plan === 'parcelado' ? splitParcels(+l.total || 0, Math.max(1, parseInt(l.n) || 1))[0] : (+l.value || 0);
+const lineMonthly = l => l.plan === 'pontual' ? 0 : l.plan === 'parcelado' ? splitParcels(+l.total || 0, Math.max(1, parseInt(l.n) || 1))[0] : (+l.value || 0);
 function lineTotals() {
   const act = state.lines.filter(l => l.active), sum = arr => arr.reduce((s, l) => s + lineMonthly(l), 0);
   const inc = sum(act.filter(l => l.kind === 'in')), out = sum(act.filter(l => l.kind === 'out'));
@@ -1074,7 +1085,7 @@ function renderLines() {
         <div data-l="Tipo"><select data-f="mode" class="mode-${l.mode}"><option value="conta" ${l.mode === 'conta' ? 'selected' : ''}>Conta</option><option value="cartao" ${l.mode === 'cartao' ? 'selected' : ''}>Cartão</option>${kind === 'out' ? `<option value="provisao" ${l.mode === 'provisao' ? 'selected' : ''}>Provisão</option>` : ''}</select></div>
         <div data-l="Dia"><input type="number" min="1" max="31" data-f="day" value="${esc(l.day)}" ${l.mode === 'cartao' ? `title="Linha de cartão: entra na fatura que vence dia ${state.settings.cardDue}"` : ''}></div>
         <div data-l="Início"><input type="month" data-f="start" value="${esc(l.start)}" ${l.plan === 'parcelado' ? 'title="1º mês da parcela"' : ''}></div>
-        <div data-l="Fim">${l.plan === 'parcelado' ? `<span class="small muted" style="padding-left:8px">até ${mShort(addMonthsKey(l.start || todayStr().slice(0, 7), (parseInt(l.n) || 1) - 1))}</span>` : `<input type="month" data-f="end" value="${esc(l.end)}">`}</div>
+        <div data-l="Fim">${l.plan === 'pontual' ? `<span class="small muted" style="padding-left:8px">📌 só ${l.start ? fmtDY(dateInMonth(l.start, l.day)) : ''}</span>` : l.plan === 'parcelado' ? `<span class="small muted" style="padding-left:8px">até ${mShort(addMonthsKey(l.start || todayStr().slice(0, 7), (parseInt(l.n) || 1) - 1))}</span>` : `<input type="month" data-f="end" value="${esc(l.end)}">`}</div>
         <div data-l="Ativo"><input type="checkbox" data-f="active" ${l.active ? 'checked' : ''} style="width:auto"></div>
         <div style="display:flex"><button class="icon-btn" data-editline="${l.id}" title="Editar (valor total, parcelas…)">✎</button><button class="icon-btn" data-delline="${l.id}" title="Excluir linha">✕</button></div></div>`;
     }
@@ -1090,16 +1101,16 @@ function renderLines() {
       const gl = ls.filter(l => (l.group || '—') === gname);
       m += `<div class="mgroup"><b>${esc(gname)}</b><span class="num">${money(gl.filter(l => l.active).reduce((s, l) => s + lineMonthly(l), 0))}</span></div><div class="mcards">`;
       for (const l of gl) {
-        const parc = l.plan === 'parcelado', pct = tt.inc ? (lineMonthly(l) / tt.inc * 100).toFixed(1).replace('.', ',') + '%' : '';
-        const pills = [`<span class="pill">📅 dia ${l.day}</span>`,
+        const parc = l.plan === 'parcelado', pont = l.plan === 'pontual', pct = tt.inc ? (lineMonthly(l) / tt.inc * 100).toFixed(1).replace('.', ',') + '%' : '';
+        const pills = [pont ? `<span class="pill parc">📌 pontual · ${l.start ? fmtDY(dateInMonth(l.start, l.day)) : ''}</span>` : `<span class="pill">📅 dia ${l.day}</span>`,
           l.mode === 'cartao' ? '<span class="pill cartao">💳 cartão</span>' : l.mode === 'provisao' ? '<span class="pill provisao">🐷 provisão</span>' : '',
           parc ? `<span class="pill parc">${l.n}× · ${mShort(l.start || todayStr().slice(0, 7))}–${mShort(addMonthsKey(l.start || todayStr().slice(0, 7), (+l.n || 1) - 1))}</span>` : '',
-          !parc && (l.start || l.end) ? `<span class="pill">${l.start ? 'de ' + mShort(l.start) : ''}${l.end ? ' até ' + mShort(l.end) : ''}</span>` : '',
+          !parc && !pont && (l.start || l.end) ? `<span class="pill">${l.start ? 'de ' + mShort(l.start) : ''}${l.end ? ' até ' + mShort(l.end) : ''}</span>` : '',
           l.active ? '' : '<span class="pill off">desativada</span>',
           l.pay ? `<span>· ${esc(l.pay)}</span>` : ''].join('');
         m += `<div class="mcard k-${l.kind} m-${l.mode} ${l.active ? '' : 'inactive'}" data-editline="${l.id}" role="button"><span class="bar"></span>
           <div><div class="nm">${esc(l.name)}</div><div class="sub">${pills}</div></div>
-          <div class="val">${money(lineMonthly(l))}<small>${parc ? `total ${money(+l.total)}` : pct + ' da renda'}</small></div><span class="chev">›</span></div>`;
+          <div class="val">${money(pont ? +l.value : lineMonthly(l))}<small>${parc ? `total ${money(+l.total)}` : pont ? 'uma vez' : pct + ' da renda'}</small></div><span class="chev">›</span></div>`;
       }
       m += `</div>`;
     }
@@ -1288,7 +1299,7 @@ document.addEventListener('click', ev => {
   if (t.dataset.gc) { const i = t.dataset.gc.lastIndexOf('|'); return gridCellClick(t.dataset.gc.slice(0, i), t.dataset.gc.slice(i + 1)); }
   if (t.dataset.editline) { if (dlg.open) dlg.close(); return editLine(t.dataset.editline); }
   if (t.dataset.newline) return editLine(null, t.dataset.newline);
-  if (t.dataset.plan) { document.querySelectorAll('#lePlan button').forEach(b => b.classList.toggle('on', b === t)); document.getElementById('lePlanM').hidden = t.dataset.plan !== 'mensal'; document.getElementById('lePlanP').hidden = t.dataset.plan !== 'parcelado'; return updateLinePreview(); }
+  if (t.dataset.plan) { document.querySelectorAll('#lePlan button').forEach(b => b.classList.toggle('on', b === t)); document.getElementById('lePlanM').hidden = t.dataset.plan !== 'mensal'; document.getElementById('lePlanP').hidden = t.dataset.plan !== 'parcelado'; document.getElementById('lePlanO').hidden = t.dataset.plan !== 'pontual'; document.getElementById('leDay').closest('label').hidden = t.dataset.plan === 'pontual'; return updateLinePreview(); }
   if (t.dataset.span != null) { state.settings.gridSpan = +t.dataset.span; persist(); gridScrollToday = true; return renderPlanilha(); }
   if (t.id === 'gPrev' || t.id === 'gNext') { const st = state.settings; st.gridMonth = addMonthsKey(gridRange().m0, t.id === 'gPrev' ? -1 : 1); if (!+st.gridSpan) st.gridSpan = 1; persist(); return renderPlanilha(); }
   if (t.id === 'gZoomIn') return setZoom(gridZoom() + 0.15);
