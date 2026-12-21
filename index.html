@@ -519,7 +519,7 @@ dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn sm primary" data-savehtml="1">⬇ Salvar HTML (com dados)</button>
           <button class="btn sm" id="exportJson">Exportar JSON</button>
-          <span class="tiny muted" title="Se não for a versão mais nova, feche e abra o app de novo">Versão do app: <b>21</b></span> <label class="btn sm">Importar (JSON ou HTML salvo)<input type="file" id="importJson" accept=".json,.html,.htm,application/json,text/html" hidden></label>
+          <span class="tiny muted" title="Se não for a versão mais nova, feche e abra o app de novo">Versão do app: <b>22</b></span> <label class="btn sm">Importar (JSON ou HTML salvo)<input type="file" id="importJson" accept=".json,.html,.htm,application/json,text/html" hidden></label>
           <button class="btn sm danger" id="resetData">Restaurar exemplo da planilha</button>
         </div>
         <p class="hint">Dica: no celular, salve o HTML no Drive/iCloud e abra pelo navegador. Os dados de cada aparelho ficam no navegador dele; para levar de um para outro, use "Salvar HTML" e abra o arquivo no outro aparelho.</p>
@@ -687,7 +687,9 @@ function toast(msg) { const t = document.getElementById('toast'); t.textContent 
 /* ============================================================
    4) MOTOR: gera os eventos do período e calcula o saldo diário
    ============================================================ */
-function shiftBusiness(s) { if (!state.settings.weekendShift) return s; while (dow(s) === 0 || dow(s) === 6) s = addDays(s, 1); return s; }
+/* fim de semana: contas passam para a segunda-feira; entradas (salário etc.) são antecipadas para a sexta, sem sair do mês */
+function shiftBusiness(s, back) { if (!state.settings.weekendShift) return s; const step = back ? -1 : 1; while (dow(s) === 0 || dow(s) === 6) s = addDays(s, step); return s; }
+function lineDefDate(L, M) { return shiftBusiness(dateInMonth(M, L.day), L.kind === 'in'); }
 /* mês (AAAA-MM) da fatura em que cai uma compra feita na data s */
 function invoiceMonthFor(s) {
   const st = state.settings; let cm = s.slice(0, 7);
@@ -744,7 +746,7 @@ function compute() {
     const edited = o.value != null || !!o.date;
     if (L.mode === 'cartao') { if (amt > 0 || edited) addInv(M, { label: L.name, amount: amt, kind: L.kind, budget, act, edited, ref: { t: 'line', id: L.id, M } }); continue; }
     if (amt === 0) continue;
-    const d = o.date || shiftBusiness(dateInMonth(M, L.day));
+    const d = o.date || lineDefDate(L, M);
     if (L.mode === 'provisao') push(d, { label: '→ Caixinha: ' + L.name, amount: amt, kind: 'out', pool: 'transfer', cls: 'prov', edited, budget, act, ref: { t: 'line', id: L.id, M } });
     else push(d, { label: L.name, amount: amt, kind: L.kind, pool: 'conta', cls: L.kind, edited, budget, act, ref: { t: 'line', id: L.id, M } });
   }
@@ -1151,7 +1153,7 @@ function lineMonthValue(L, M) {
   const base = lineBase(L, M); if (base === null) return null;
   const o = state.overrides[L.id + '|' + M] || {};
   if (o.skip) return { v: 0, skip: true, edited: true };
-  return { v: o.value != null && o.value !== '' ? +o.value : base, edited: o.value != null || !!o.date, date: o.date || dateInMonth(M, L.day) };
+  return { v: o.value != null && o.value !== '' ? +o.value : base, edited: o.value != null || !!o.date, date: o.date || lineDefDate(L, M) };
 }
 /* lançamentos avulsos (não ligados a linha) que caem no mês M: conta/caixinha pela data, cartão pela fatura */
 function monthLooseEntries(M) {
@@ -1340,7 +1342,7 @@ function renderSettings() {
     <label class="f">Alerta de saldo mínimo (R$)<input inputmode="decimal" data-s="minAlert" value="${toInput(s.minAlert)}"></label>
     <label class="f">Rendimento do valor guardado (% ao mês)<input inputmode="decimal" data-s="yieldPct" value="${String(s.yieldPct ?? 0).replace('.', ',')}" title="Creditado no último dia de cada mês sobre o saldo. Use 0 para desligar."></label>
     <label class="f">Tema<select data-s="theme"><option value="auto" ${s.theme === 'auto' ? 'selected' : ''}>Automático</option><option value="light" ${s.theme === 'light' ? 'selected' : ''}>Claro</option><option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>Escuro</option></select></label>
-    <label class="f" style="grid-column:1/-1;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-s="weekendShift" ${s.weekendShift ? 'checked' : ''} style="width:auto"> Vencimentos em sábado/domingo passam para segunda-feira</label>`;
+    <label class="f" style="grid-column:1/-1;flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-s="weekendShift" ${s.weekendShift ? 'checked' : ''} style="width:auto"> Fim de semana: contas passam para segunda-feira e entradas (salário) são antecipadas para sexta</label>`;
 }
 function renderIdeas() {
   const t = lineTotals(), st = state.settings;
@@ -1375,7 +1377,7 @@ function openDialog(title, body, buttons) {
 function editLineOccurrence(lineId, M) {
   const L = state.lines.find(l => l.id === lineId); if (!L) return;
   const key = lineId + '|' + M, o = state.overrides[key] || {};
-  const defDate = shiftBusiness(dateInMonth(M, L.day));
+  const defDate = lineDefDate(L, M);
   openDialog(`${L.name} — ${monthName(M)}`, `
     <p class="muted small" style="margin:0">Altera <b>só este mês</b>. Para mudar todos os meses, edite a linha em Gastos mensais.${L.mode === 'cartao' ? ' Esta linha é de cartão: entra na fatura que vence neste mês.' : ''}</p>
     ${L.mode === 'cartao' ? '' : `<label class="f">Data<input type="date" id="oDate" value="${o.date || defDate}"></label>`}
