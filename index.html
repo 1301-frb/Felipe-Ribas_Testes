@@ -35,7 +35,7 @@
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
+html,body{overflow-x:clip;margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--accent)}
@@ -158,43 +158,45 @@ table.simple td.r,table.simple th.r{text-align:right}
 table.simple tr.past td{color:var(--past)}
 table.simple input{width:110px;text-align:right;border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:4px 8px}
 
-dialog{border:none;border-radius:18px;padding:0;background:var(--surface);color:var(--text);width:min(520px,94vw);box-shadow:0 24px 60px rgba(0,0,0,.25)}
+dialog{border:none;border-radius:18px;padding:0;background:var(--surface);color:var(--text);width:min(520px,94vw);max-height:88vh;max-height:88dvh;overflow:auto;box-shadow:0 24px 60px rgba(0,0,0,.25)}
+.dlg-top{position:sticky;top:0;z-index:2;background:var(--surface);border-bottom:1px solid var(--border);padding:14px 16px 10px;display:flex;flex-direction:column;gap:10px}
 dialog::backdrop{background:rgba(15,23,42,.45);backdrop-filter:blur(2px)}
-.dlg-h{padding:18px 20px 6px;font-weight:700;font-size:1.05rem}
-.dlg-b{padding:6px 20px 12px;display:flex;flex-direction:column;gap:12px}
-.dlg-f{padding:12px 20px 18px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.dlg-h{font-weight:700;font-size:1.05rem}
+.dlg-b{padding:14px 16px 20px;display:flex;flex-direction:column;gap:12px}
+.dlg-f{display:flex;gap:8px;flex-wrap:wrap}
+.dlg-f .btn{flex:1 1 auto;justify-content:center}
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:.9rem;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99}
 .toast.show{opacity:1}
 .ideas li{margin-bottom:8px}
 
 /* ---------- Planilha diária (linhas = despesas, colunas = dias) ---------- */
-.gwrap{overflow:auto;max-height:calc(100vh - 230px);border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow);overscroll-behavior:contain}
-table.grid{display:table;gap:0;border-collapse:separate;border-spacing:0;font-size:.8rem;min-width:100%}
-table.grid th,table.grid td{border-right:1px solid var(--border);border-bottom:1px solid var(--border);padding:4px 8px;white-space:nowrap;background:var(--surface)}
-table.grid td.v,table.grid thead tr.d th:not(.c1):not(.c2){width:88px;min-width:88px;max-width:88px}
+.gwrap{--cw:88px;--c1w:200px;--c2w:104px;--fs:.8rem;--hh:30px;--gz:1;overflow:auto;max-height:calc(100vh - 230px);border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow);overscroll-behavior:contain}
+table.grid{display:table;gap:0;border-collapse:separate;border-spacing:0;font-size:calc(var(--fs) * var(--gz));min-width:100%}
+table.grid th,table.grid td{border-right:1px solid var(--border);border-bottom:1px solid var(--border);padding:calc(4px * var(--gz)) calc(8px * var(--gz));white-space:nowrap;background:var(--surface)}
+table.grid td.v,table.grid thead tr.d th:not(.c1):not(.c2){--w:calc(var(--cw) * var(--gz));width:var(--w);min-width:var(--w);max-width:var(--w);overflow:hidden}
 table.grid td.v{text-align:right;font-variant-numeric:tabular-nums;cursor:pointer}
 table.grid td.v:hover{outline:2px solid var(--accent);outline-offset:-2px}
 table.grid thead th{position:sticky;z-index:3;background:var(--surface-2);font-weight:700}
-table.grid thead tr.m th{top:0;height:30px;text-align:left;text-transform:none;font-size:.82rem}
-table.grid thead tr.d th{top:30px;text-align:center;font-size:.75rem;color:var(--muted)}
-table.grid thead tr.d th b{display:block;color:var(--text);font-size:.85rem}
-table.grid .c1{position:sticky;left:0;z-index:2;width:200px;min-width:200px;max-width:200px;overflow:hidden;text-overflow:ellipsis;text-align:left}
-table.grid .c2{position:sticky;left:200px;z-index:2;width:104px;min-width:104px;max-width:104px;text-align:right;font-variant-numeric:tabular-nums;box-shadow:2px 0 0 var(--border)}
+table.grid thead tr.m th{top:0;height:calc(var(--hh) * var(--gz));text-align:left;text-transform:none;font-size:1.02em}
+table.grid thead tr.d th{top:calc(var(--hh) * var(--gz));text-align:center;font-size:.94em;color:var(--muted)}
+table.grid thead tr.d th b{display:block;color:var(--text);font-size:1.1em}
+table.grid .c1{--w:calc(var(--c1w) * var(--gz));position:sticky;left:0;z-index:2;width:var(--w);min-width:var(--w);max-width:var(--w);overflow:hidden;text-overflow:ellipsis;text-align:left}
+table.grid .c2{--w:calc(var(--c2w) * var(--gz));position:sticky;left:calc(var(--c1w) * var(--gz));z-index:2;width:var(--w);min-width:var(--w);max-width:var(--w);text-align:right;font-variant-numeric:tabular-nums;box-shadow:2px 0 0 var(--border)}
 table.grid thead .c1,table.grid thead .c2{z-index:5}
 table.grid td.c1{cursor:pointer}
 table.grid td.c1:hover .nm{color:var(--accent);text-decoration:underline}
-table.grid td.c1 .cat{display:block;font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-table.grid tr.sec td{background:var(--surface-2);font-weight:700;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+table.grid td.c1 .cat{display:block;font-size:.85em;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+table.grid tr.sec td{background:var(--surface-2);font-weight:700;font-size:.9em;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 table.grid tr.in td.v.has{color:var(--in);font-weight:600}
 table.grid tr.out td.v.has{color:var(--text)}
 table.grid tr.cartao td.v.has{color:var(--card);font-style:italic}
 table.grid tr.provisao td.v.has{color:var(--prov)}
 table.grid tr.fatura td{background:var(--card-soft)} table.grid tr.fatura td.v.has{color:var(--card);font-weight:700}
 table.grid tr.tot td{font-weight:700;background:var(--surface-2)}
-table.grid tr.tot.saldo td{background:var(--accent-soft);font-size:.85rem}
+table.grid tr.tot.saldo td{background:var(--accent-soft);font-size:1.06em}
 table.grid tr.tot.saldo td.neg,table.grid td.low{color:var(--out)!important}
 table.grid tr.inactive td{color:var(--faint)!important}
-table.grid .msticky{position:sticky;left:316px;display:inline-block}
+table.grid .msticky{position:sticky;left:calc((var(--c1w) + var(--c2w)) * var(--gz) + 12px);display:inline-block}
 table.grid td.edited{box-shadow:inset 0 -2px 0 var(--accent)}
 table.grid .we{background:color-mix(in srgb,var(--surface-2) 70%,var(--surface))}
 table.grid .past{color:var(--past)!important;background:repeating-linear-gradient(135deg,var(--surface) 0 8px,color-mix(in srgb,var(--past) 8%,var(--surface)) 8px 9px)}
@@ -203,8 +205,19 @@ table.grid thead th.past{background:color-mix(in srgb,var(--past) 15%,var(--surf
 table.grid .tcol{box-shadow:inset 2px 0 0 var(--accent),inset -2px 0 0 var(--accent)}
 table.grid thead tr.d th.tcol,table.grid thead th.tcol{background:var(--accent);color:#fff} table.grid thead th.tcol b{color:#fff}
 table.grid .mstart{border-left:2px solid var(--faint)}
-.gbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+/* barras de comando fixas no topo (abaixo do cabeçalho) */
+.cmdbar{position:sticky;top:var(--hdr,0px);z-index:15;background:var(--bg);padding:8px 0;margin-top:-8px}
+.gbar{display:flex;flex-direction:column;gap:8px;margin:0 0 10px}
+.gbar .grow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.zoom{display:inline-flex;align-items:center;gap:4px}
+.zoom span{min-width:44px;text-align:center;font-size:.8rem;font-weight:700;color:var(--muted)}
+.gopts{position:relative}
+.gopts > summary{list-style:none} .gopts > summary::-webkit-details-marker{display:none}
+.gopts[open] > summary{border-color:var(--accent);color:var(--accent)}
+.gopts-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:30;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 30px rgba(0,0,0,.15);white-space:nowrap}
 .gbar .mlabel{font-weight:700;min-width:150px;text-align:center}
+.so{display:none}
+@media (max-width:860px){ .gbar .mlabel{min-width:0;flex:1;font-size:.95rem} .gbar .grow{gap:5px;flex-wrap:nowrap} .gbar .btn.sm{padding:5px 8px} #gZoomLbl{display:none} .cmdbar h2{font-size:1.1rem} .gbar .lg{display:none} .gbar .so{display:inline} .gbar .seg button{padding:6px 10px} .zoom span{min-width:36px} .gopts-pop{left:auto;right:-60px} }
 .seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface)}
 .seg button{border:none;background:none;padding:6px 12px;cursor:pointer;font-weight:600;font-size:.82rem;color:var(--muted)}
 .seg button.on{background:var(--accent);color:#fff}
@@ -267,15 +280,12 @@ table.grid .mstart{border-left:2px solid var(--faint)}
   .lrow.group{grid-template-columns:1fr auto auto}
   .two{grid-template-columns:1fr}
   .save-state{display:none}
+  #saveHtmlBtn{display:none}
   .gwrap{max-height:calc(100vh - 140px);max-height:calc(100dvh - 140px)}
   .gbar{gap:6px} .gbar .toggle{font-size:.78rem}
-  table.grid{font-size:.76rem}
-  table.grid .c1{width:124px;min-width:124px;max-width:124px;white-space:normal;line-height:1.2;padding:4px 6px}
-  table.grid td.c1 .cat{font-size:.6rem}
-  table.grid td.v,table.grid thead tr.d th:not(.c1):not(.c2){width:76px;min-width:76px;max-width:76px;padding:4px 6px}
-  table.grid thead tr.m th{height:26px} table.grid thead tr.d th{top:26px}
+  .gwrap{--cw:76px;--c1w:124px;--c2w:0px;--fs:.76rem;--hh:26px}
+  table.grid .c1{white-space:normal;line-height:1.2}
   table.grid .c2{display:none}
-  table.grid .msticky{left:130px}
   .gbar .mlabel{min-width:120px}
   #chart{height:190px}
   .btn{padding:7px 10px}
@@ -300,14 +310,21 @@ table.grid .mstart{border-left:2px solid var(--faint)}
 <main>
   <!-- ================= PLANILHA DIÁRIA ================= -->
   <section class="view" id="v-planilha">
-    <div class="gbar">
-      <button class="btn sm" id="gPrev" title="Mês anterior">◀</button><span class="mlabel" id="gLabel"></span><button class="btn sm" id="gNext" title="Próximo mês">▶</button>
-      <div class="seg" id="gSpan"><button data-span="1">1 mês</button><button data-span="3">3 meses</button><button data-span="0">Período todo</button></div>
-      <button class="btn sm" id="gToday">Hoje</button>
-      <label class="toggle"><input type="checkbox" id="gHideZero"> Esconder linhas sem valor</label>
-      <label class="toggle"><input type="checkbox" id="gHideCols"> Esconder colunas sem valor</label>
-      <div class="spacer"></div>
-      <button class="btn sm" data-newline="in">＋ Entrada</button><button class="btn sm primary" data-newline="out">＋ Despesa</button>
+    <div class="gbar cmdbar">
+      <div class="grow">
+        <button class="btn sm" id="gPrev" title="Mês anterior">◀</button><span class="mlabel" id="gLabel"></span><button class="btn sm" id="gNext" title="Próximo mês">▶</button>
+        <button class="btn sm" id="gToday">Hoje</button>
+        <div class="spacer"></div>
+        <div class="zoom" title="Zoom (no celular também dá para fazer pinça com 2 dedos)"><button class="btn sm" id="gZoomOut" aria-label="Diminuir zoom">−</button><span id="gZoomLbl" class="num">100%</span><button class="btn sm" id="gZoomIn" aria-label="Aumentar zoom">+</button><button class="btn sm" id="gZoomFit" title="Ajustar o período à largura da tela">⤢<span class="lg"> Ver tudo</span></button></div>
+      </div>
+      <div class="grow">
+        <div class="seg" id="gSpan"><button data-span="1">1<span class="lg"> mês</span><span class="so">m</span></button><button data-span="3">3<span class="lg"> meses</span><span class="so">m</span></button><button data-span="0">Tudo</button></div>
+        <details class="gopts"><summary class="btn sm" title="Filtros">☰<span class="lg"> Filtros</span></summary><div class="gopts-pop">
+          <label class="toggle"><input type="checkbox" id="gHideZero"> Esconder linhas sem valor</label>
+          <label class="toggle"><input type="checkbox" id="gHideCols"> Esconder colunas sem valor</label></div></details>
+        <div class="spacer"></div>
+        <button class="btn sm" data-newline="in">＋ Entrada</button><button class="btn sm primary" data-newline="out">＋ Despesa</button>
+      </div>
     </div>
     <details class="help"><summary>Como usar a planilha diária</summary>
       <ul>
@@ -330,7 +347,7 @@ table.grid .mstart{border-left:2px solid var(--faint)}
       <div class="section-head"><h2>Saldo em conta, dia a dia</h2><span class="muted small">cinza = histórico · colorido = projeção</span></div>
       <div id="chart"></div>
     </div>
-    <div class="toolbar">
+    <div class="toolbar cmdbar">
       <label class="toggle"><input type="checkbox" id="onlyMov"> Só dias com movimento</label>
       <button class="btn sm" id="goToday">↧ Ir para hoje</button>
       <button class="btn sm" id="quickAdd">＋ Lançamento</button>
@@ -352,8 +369,8 @@ table.grid .mstart{border-left:2px solid var(--faint)}
 
   <!-- ================= GASTOS MENSAIS ================= -->
   <section class="view" id="v-gastos">
-    <div class="section-head"><h2>Entradas e gastos mensais</h2><div class="spacer"></div>
-      <button class="btn sm" data-addline="in">＋ Entrada</button><button class="btn sm primary" data-addline="out">＋ Gasto</button></div>
+    <div class="section-head cmdbar"><h2>Entradas e gastos mensais</h2><div class="spacer"></div>
+      <button class="btn sm" data-newline="in">＋ Entrada</button><button class="btn sm primary" data-newline="out">＋ Gasto</button></div>
     <details class="help"><summary>Como funciona (baseado na sua planilha)</summary>
       <ul>
         <li>Cada linha se repete <b>todo mês</b> no <b>dia</b> informado (coluna G da planilha). Dia 30/31 em mês curto vira o último dia do mês.</li>
@@ -441,6 +458,7 @@ table.grid .mstart{border-left:2px solid var(--faint)}
         <p class="hint">As datas da visão diária vão de <b>Início</b> até <b>Início + meses</b>. O alerta pinta de vermelho os dias em que o saldo previsto fica abaixo do mínimo.</p>
         <h3 style="margin-top:18px">Dados</h3>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn sm primary" data-savehtml="1">⬇ Salvar HTML (com dados)</button>
           <button class="btn sm" id="exportJson">Exportar JSON</button>
           <label class="btn sm">Importar (JSON ou HTML salvo)<input type="file" id="importJson" accept=".json,.html,.htm,application/json,text/html" hidden></label>
           <button class="btn sm danger" id="resetData">Restaurar exemplo da planilha</button>
@@ -487,7 +505,7 @@ table.grid .mstart{border-left:2px solid var(--faint)}
 </main>
 
 <nav class="bottom-nav" id="bottomNav"></nav>
-<dialog id="dlg"><form method="dialog" id="dlgForm"><div class="dlg-h" id="dlgTitle"></div><div class="dlg-b" id="dlgBody"></div><div class="dlg-f" id="dlgFoot"></div></form></dialog>
+<dialog id="dlg"><form method="dialog" id="dlgForm"><div class="dlg-top"><div class="dlg-h" id="dlgTitle"></div><div class="dlg-f" id="dlgFoot"></div></div><div class="dlg-b" id="dlgBody"></div></form></dialog>
 <div class="toast" id="toast"></div>
 
 <script id="app-state" type="application/json">null</script>
@@ -703,7 +721,7 @@ function renderTabs() {
   document.getElementById('bottomNav').innerHTML = mk(true);
   document.querySelectorAll('section.view').forEach(s => s.classList.toggle('active', s.id === 'v-' + tab));
 }
-function setTab(k) { if (k === 'planilha') gridScrollToday = true; tab = k; history.replaceState(null, '', '#' + k); renderTabs(); renderAll(); window.scrollTo(0, 0); }
+function setTab(k) { if (k === 'planilha') gridScrollToday = true; tab = k; history.replaceState(null, '', '#' + k); renderTabs(); renderAll(); window.scrollTo(0, 0); setHdr(); }
 
 function renderAll(opts = {}) {
   calc = compute();
@@ -783,7 +801,7 @@ function gridRange() {
 }
 function renderPlanilha() {
   const st = state.settings, g = gridRange(), today = calc.today;
-  document.getElementById('gLabel').textContent = g.label;
+  document.getElementById('gLabel').textContent = innerWidth < 860 && +st.gridSpan === 1 ? mShort(g.m0) : g.label;
   document.querySelectorAll('#gSpan button').forEach(b => b.classList.toggle('on', +b.dataset.span === +st.gridSpan));
   document.getElementById('gHideZero').checked = !!st.gridHideZero;
   document.getElementById('gHideCols').checked = !!st.gridHideCols;
@@ -841,12 +859,51 @@ function renderPlanilha() {
   h += `</tbody></table>`;
   const wrap = document.getElementById('gwrap'), sl = wrap.scrollLeft, stp = wrap.scrollTop;
   wrap.innerHTML = days.length ? h : '<p class="muted" style="padding:16px">Sem dias no período. Ajuste o início em Ajustes.</p>';
+  applyGridLayout();
   if (gridScrollToday) { gridScrollToday = false; scrollGridToToday(); } else { wrap.scrollLeft = sl; wrap.scrollTop = stp; }
 }
 let gridScrollToday = true;
+/* ---------- Zoom da planilha ---------- */
+function gridZoom() { return +state.settings.gridZoom || 1; }
+function applyGridLayout() {
+  const wrap = document.getElementById('gwrap'); if (!wrap) return;
+  wrap.style.setProperty('--gz', gridZoom());
+  document.getElementById('gZoomLbl').textContent = Math.round(gridZoom() * 100) + '%';
+  // no celular a tabela ocupa o espaço entre a barra de comandos e a barra de abas
+  if (innerWidth < 860 && tab === 'planilha') {
+    const hdr = document.querySelector('header.top').offsetHeight, bar = document.querySelector('.gbar').offsetHeight, nav = document.getElementById('bottomNav').offsetHeight;
+    wrap.style.maxHeight = Math.max(260, innerHeight - hdr - bar - nav - 24) + 'px';
+  } else wrap.style.maxHeight = '';
+}
+function setZoom(z, keepCenter = true) {
+  const wrap = document.getElementById('gwrap'), old = gridZoom();
+  z = Math.round(Math.max(0.25, Math.min(1.8, z)) * 100) / 100;
+  const cx = (wrap.scrollLeft + wrap.clientWidth / 2) / old, cy = (wrap.scrollTop + wrap.clientHeight / 2) / old;
+  state.settings.gridZoom = z; applyGridLayout();
+  if (keepCenter) { wrap.scrollLeft = cx * z - wrap.clientWidth / 2; wrap.scrollTop = cy * z - wrap.clientHeight / 2; }
+  clearTimeout(setZoom._t); setZoom._t = setTimeout(() => persist(), 400);
+}
+function zoomFit() {
+  const wrap = document.getElementById('gwrap'), cs = getComputedStyle(wrap), px = v => parseFloat(cs.getPropertyValue(v)) || 0;
+  const n = wrap.querySelectorAll('thead tr.d th').length - (innerWidth < 860 ? 2 : 2);
+  const base = px('--c1w') + px('--c2w') + Math.max(1, n) * px('--cw');
+  const z = (wrap.clientWidth - 4) / base;
+  // se não couber legível, esconde os dias sem movimento e tenta de novo
+  if (z < 0.5 && !state.settings.gridHideCols) { state.settings.gridHideCols = true; persist('Dias sem movimento escondidos para caber na tela'); renderPlanilha(); return zoomFit(); }
+  setZoom(z, false); wrap.scrollLeft = 0;
+}
+(function pinch() {
+  const wrap = document.getElementById('gwrap'); let d0 = 0, z0 = 1;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  wrap.addEventListener('touchstart', e => { if (e.touches.length === 2) { d0 = dist(e.touches); z0 = gridZoom(); } }, { passive: true });
+  wrap.addEventListener('touchmove', e => { if (e.touches.length === 2 && d0) { e.preventDefault(); setZoom(z0 * dist(e.touches) / d0); } }, { passive: false });
+  wrap.addEventListener('touchend', e => { if (e.touches.length < 2) d0 = 0; });
+  wrap.addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); setZoom(gridZoom() * (e.deltaY < 0 ? 1.1 : 0.9)); } }, { passive: false });
+})();
 function scrollGridToToday() {
   const wrap = document.getElementById('gwrap'), th = document.getElementById('gTodayCol'); if (!th) return;
-  wrap.scrollLeft = Math.max(0, th.offsetLeft - (innerWidth < 860 ? 124 + 76 : 304 + 2 * 88));
+  const cs = getComputedStyle(wrap), px = v => parseFloat(cs.getPropertyValue(v)) || 0, z = gridZoom();
+  wrap.scrollLeft = Math.max(0, th.offsetLeft - (px('--c1w') + px('--c2w') + px('--cw')) * z);
 }
 function gridCellClick(key, d) {
   const M = d.slice(0, 7), L = state.lines.find(l => l.id === key);
@@ -910,6 +967,7 @@ function editLine(id, kindForNew) {
       persist(isNew ? 'Linha criada' : 'Linha salva'); renderAll();
     }]]);
   updateLinePreview();
+  if (isNew) setTimeout(() => document.getElementById('leName').focus(), 50);
 }
 function updateLinePreview() {
   const el = document.getElementById('lePrev'); if (!el) return;
@@ -1208,6 +1266,9 @@ document.addEventListener('click', ev => {
   if (t.dataset.plan) { document.querySelectorAll('#lePlan button').forEach(b => b.classList.toggle('on', b === t)); document.getElementById('lePlanM').hidden = t.dataset.plan !== 'mensal'; document.getElementById('lePlanP').hidden = t.dataset.plan !== 'parcelado'; return updateLinePreview(); }
   if (t.dataset.span != null) { state.settings.gridSpan = +t.dataset.span; persist(); gridScrollToday = true; return renderPlanilha(); }
   if (t.id === 'gPrev' || t.id === 'gNext') { const st = state.settings; st.gridMonth = addMonthsKey(gridRange().m0, t.id === 'gPrev' ? -1 : 1); if (!+st.gridSpan) st.gridSpan = 1; persist(); return renderPlanilha(); }
+  if (t.id === 'gZoomIn') return setZoom(gridZoom() + 0.15);
+  if (t.id === 'gZoomOut') return setZoom(gridZoom() - 0.15);
+  if (t.id === 'gZoomFit') return zoomFit();
   if (t.id === 'gToday') { state.settings.gridMonth = ''; persist(); gridScrollToday = true; return renderPlanilha(); }
   if (t.dataset.goto) { ev.preventDefault(); return setTab(t.dataset.goto); }
   if (t.dataset.ev) {
@@ -1255,7 +1316,7 @@ document.addEventListener('click', ev => {
   if (t.id === 'quickAdd') return setTab('lanc');
   if (t.id === 'quickConc') return setTab('conc');
   if (t.id === 'themeBtn') { const cur = document.documentElement.dataset.theme; state.settings.theme = cur === 'dark' ? 'light' : 'dark'; persist(); return renderAll(); }
-  if (t.id === 'saveHtmlBtn') return saveHtml();
+  if (t.id === 'saveHtmlBtn' || t.dataset.savehtml) return saveHtml();
   if (t.id === 'exportJson') return download(JSON.stringify(state, null, 2), `fluxo-caixa-${todayStr()}.json`, 'application/json');
   if (t.id === 'resetData') {
     openDialog('Restaurar exemplo?', '<p>Isto apaga seus lançamentos, conciliações e alterações e volta para os dados da planilha. Salve um HTML/JSON antes se quiser guardar.</p>',
@@ -1296,6 +1357,8 @@ document.addEventListener('change', ev => {
     t.files[0].text().then(txt => { try { const m = txt.match(/<script id="app-state" type="application\/json">([\s\S]*?)<\/script>/); const d = JSON.parse(m ? m[1] : txt); if (!d || !d.lines) throw 0; state = d; persist('Dados importados'); renderAll(); } catch (e) { toast('Arquivo inválido'); } });
   }
 });
+function setHdr() { document.documentElement.style.setProperty('--hdr', document.querySelector('header.top').offsetHeight + 'px'); applyGridLayout(); }
+window.addEventListener('resize', setHdr);
 window.addEventListener('resize', () => { clearTimeout(window._rz); window._rz = setTimeout(renderChart, 150); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => renderAll());
 
@@ -1326,7 +1389,7 @@ function download(text, name, type) {
 /* ============================================================
    9) INÍCIO
    ============================================================ */
-renderTabs(); renderAll();
+renderTabs(); renderAll(); setHdr();
 // PWA: funciona offline e permite instalar quando aberto por link https (não por arquivo)
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
 let installEvt = null;
