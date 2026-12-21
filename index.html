@@ -246,6 +246,17 @@ table.grid .mstart{border-left:2px solid var(--faint)}
 .mcard.inactive .nm,.mcard.inactive .val{color:var(--faint);text-decoration:line-through}
 .mhint{font-size:.8rem;color:var(--muted);text-align:center;margin:10px 0 0}
 
+/* ---------- Botões fixos Entrada / Gasto ---------- */
+.fab{position:fixed;right:20px;bottom:20px;z-index:25;display:flex;gap:8px;padding:6px;border-radius:999px;background:color-mix(in srgb,var(--surface) 90%,transparent);backdrop-filter:blur(8px);border:1px solid var(--border);box-shadow:0 8px 24px rgba(15,23,42,.18)}
+.fab-btn{display:inline-flex;align-items:center;gap:6px;border:none;border-radius:999px;padding:10px 16px;font-weight:700;font-size:.92rem;cursor:pointer;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.15)}
+.fab-btn .fi{font-size:1.15rem;line-height:1}
+.fab-btn.in{background:#059669} .fab-btn.out{background:#e11d48}
+.fab-btn:active{transform:scale(.96)}
+dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
+.confirm .c-ic{font-size:2rem} .confirm .c-t{font-weight:800;font-size:1.08rem;margin:6px 0 4px} .confirm .c-m{color:var(--muted);font-size:.92rem}
+.confirm .c-b{display:flex;gap:8px;margin-top:16px} .confirm .c-b .btn{flex:1;justify-content:center}
+.btn.danger-solid{background:var(--out);border-color:var(--out);color:#fff}
+
 /* ---------- Mobile ---------- */
 .bottom-nav{display:none}
 @media (max-width: 860px){
@@ -280,6 +291,8 @@ table.grid .mstart{border-left:2px solid var(--faint)}
   .lrow.group{grid-template-columns:1fr auto auto}
   .two{grid-template-columns:1fr}
   .save-state{display:none}
+  .fab{left:50%;right:auto;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom))}
+  main{padding-bottom:170px}
   #saveHtmlBtn{display:none}
   .gwrap{max-height:calc(100vh - 140px);max-height:calc(100dvh - 140px)}
   .gbar{gap:6px} .gbar .toggle{font-size:.78rem}
@@ -323,7 +336,6 @@ table.grid .mstart{border-left:2px solid var(--faint)}
           <label class="toggle"><input type="checkbox" id="gHideZero"> Esconder linhas sem valor</label>
           <label class="toggle"><input type="checkbox" id="gHideCols"> Esconder colunas sem valor</label></div></details>
         <div class="spacer"></div>
-        <button class="btn sm" data-newline="in">＋ Entrada</button><button class="btn sm primary" data-newline="out">＋ Despesa</button>
       </div>
     </div>
     <details class="help"><summary>Como usar a planilha diária</summary>
@@ -370,7 +382,7 @@ table.grid .mstart{border-left:2px solid var(--faint)}
   <!-- ================= GASTOS MENSAIS ================= -->
   <section class="view" id="v-gastos">
     <div class="section-head cmdbar"><h2>Entradas e gastos mensais</h2><div class="spacer"></div>
-      <button class="btn sm" data-newline="in">＋ Entrada</button><button class="btn sm primary" data-newline="out">＋ Gasto</button></div>
+      </div>
     <details class="help"><summary>Como funciona (baseado na sua planilha)</summary>
       <ul>
         <li>Cada linha se repete <b>todo mês</b> no <b>dia</b> informado (coluna G da planilha). Dia 30/31 em mês curto vira o último dia do mês.</li>
@@ -504,7 +516,13 @@ table.grid .mstart{border-left:2px solid var(--faint)}
   </section>
 </main>
 
+<div class="fab" role="group" aria-label="Adicionar">
+  <button class="fab-btn in" data-newline="in" title="Adicionar entrada"><span class="fi">💲</span>Entrada</button>
+  <button class="fab-btn out" data-newline="out" title="Adicionar gasto"><span class="fi">💸</span>Gasto</button>
+</div>
 <nav class="bottom-nav" id="bottomNav"></nav>
+<dialog id="cdlg" class="confirm"><form method="dialog"><div class="c-ic">🗑️</div><div class="c-t" id="cTitle"></div><div class="c-m" id="cMsg"></div>
+  <div class="c-b"><button class="btn" value="no">Cancelar</button><button class="btn danger-solid" value="yes" id="cYes">Excluir</button></div></form></dialog>
 <dialog id="dlg"><form method="dialog" id="dlgForm"><div class="dlg-top"><div class="dlg-h" id="dlgTitle"></div><div class="dlg-f" id="dlgFoot"></div></div><div class="dlg-b" id="dlgBody"></div></form></dialog>
 <div class="toast" id="toast"></div>
 
@@ -955,7 +973,7 @@ function editLine(id, kindForNew) {
       <div class="hint" id="lePrev" style="margin:0"></div>
     </div>
     <label class="toggle" style="grid-column:1/-1"><input type="checkbox" id="leActive" ${L.active ? 'checked' : ''}> Ativa (entra nas contas)</label></div>`,
-    [...(isNew ? [] : [['Excluir', 'danger ghost', () => { if (!confirmDel()) return false; state.lines = state.lines.filter(l => l.id !== L.id); persist('Linha excluída'); renderAll(); }]]),
+    [...(isNew ? [] : [['Excluir', 'danger ghost', () => { askConfirm(`Excluir "${L.name}"?`, 'A linha some de todos os meses, inclusive do histórico. Para parar só daqui pra frente, use o campo Fim.').then(ok => { if (!ok) return; state.lines = state.lines.filter(l => l.id !== L.id); persist('Linha excluída'); dlg.close(); renderAll(); }); return false; }]]),
     ['Cancelar', '', () => { }],
     ['Salvar', 'primary', () => {
       const v = id => document.getElementById(id).value, p = document.querySelector('#lePlan .on').dataset.plan;
@@ -1064,7 +1082,7 @@ function renderLines() {
   const tt = lineTotals(); let m = '';
   for (const kind of ['in', 'out']) {
     const ls = state.lines.filter(l => l.kind === kind), tot = kind === 'in' ? tt.inc : tt.out;
-    m += `<div class="mkind"><h3>${kind === 'in' ? '⬆️ Entradas' : '⬇️ Gastos'} <span class="num ${kind === 'in' ? 'pos' : 'neg'}" style="font-size:.9rem">${money(tot)}</span></h3><button class="btn sm ${kind === 'out' ? 'primary' : ''}" data-newline="${kind}">＋ ${kind === 'in' ? 'Entrada' : 'Gasto'}</button></div>`;
+    m += `<div class="mkind"><h3>${kind === 'in' ? '⬆️ Entradas' : '⬇️ Gastos'} <span class="num ${kind === 'in' ? 'pos' : 'neg'}" style="font-size:.9rem">${money(tot)}</span></h3></div>`;
     const groupsK = [...new Set(ls.map(l => l.group || '—'))];
     for (const gname of groupsK) {
       const gl = ls.filter(l => (l.group || '—') === gname);
@@ -1247,12 +1265,17 @@ function showInvoice(M) {
 function editEntry(id) {
   const e = state.entries.find(x => x.id === id); if (!e) return;
   openDialog('Editar lançamento', entryFormHTML(e, 'edit', e.mode === 'provisao' ? 'provisao' : null),
-    [['Excluir', 'danger ghost', () => { if (!confirmDel()) return false; state.entries = state.entries.filter(x => x.id !== id); persist('Lançamento excluído'); renderAll(); }],
+    [['Excluir', 'danger ghost', () => { askConfirm(`Excluir "${e.desc}"?`, 'Todas as parcelas deste lançamento serão removidas.').then(ok => { if (!ok) return; state.entries = state.entries.filter(x => x.id !== id); persist('Lançamento excluído'); dlg.close(); renderAll(); }); return false; }],
     ['Cancelar', '', () => { }],
     ['Salvar', 'primary', () => { const f = readForm('edit'); if (!f.desc || !f.value) { toast('Preencha descrição e valor'); return false; } Object.assign(e, f); persist('Lançamento salvo'); renderAll(); }]]);
   updatePreview('edit');
 }
-let delArmed = 0; function confirmDel() { if (Date.now() - delArmed < 4000) { delArmed = 0; return true; } delArmed = Date.now(); toast('Clique de novo em Excluir para confirmar'); return false; }
+/* confirmação antes de excluir: askConfirm('título', 'texto').then(ok => ...) */
+function askConfirm(title, msg) {
+  const c = document.getElementById('cdlg');
+  document.getElementById('cTitle').textContent = title; document.getElementById('cMsg').textContent = msg || 'Esta ação não pode ser desfeita.';
+  return new Promise(res => { c.returnValue = ''; c.addEventListener('close', () => res(c.returnValue === 'yes'), { once: true }); c.showModal(); c.querySelector('button[value="no"]').focus(); });
+}
 
 /* ============================================================
    7) EVENTOS
@@ -1290,8 +1313,7 @@ document.addEventListener('click', ev => {
   }
   if (t.dataset.delline) {
     const L = state.lines.find(l => l.id === t.dataset.delline);
-    openDialog('Excluir linha?', `<p>Excluir <b>${esc(L.name)}</b>? Ela some de todos os meses (inclusive do histórico). Se quiser só parar daqui pra frente, preencha o campo <b>Fim</b> em vez de excluir.</p>`,
-      [['Cancelar', '', () => { }], ['Excluir', 'primary', () => { state.lines = state.lines.filter(l => l.id !== L.id); persist('Linha excluída'); renderAll(); }]]); return;
+    return askConfirm(`Excluir "${L.name}"?`, 'A linha some de todos os meses, inclusive do histórico. Para parar só daqui pra frente, use o campo Fim.').then(ok => { if (!ok) return; state.lines = state.lines.filter(l => l.id !== L.id); persist('Linha excluída'); renderAll(); });
   }
   if (t.id === 'addEntry' || t.id === 'addProvUse') {
     const pre = t.id === 'addEntry' ? 'new' : 'prov'; const f = readForm(pre);
@@ -1301,7 +1323,7 @@ document.addEventListener('click', ev => {
     return renderAll();
   }
   if (t.dataset.editentry) return editEntry(t.dataset.editentry);
-  if (t.dataset.delentry) { if (!confirmDel()) return; state.entries = state.entries.filter(x => x.id !== t.dataset.delentry); persist('Lançamento excluído'); return renderAll(); }
+  if (t.dataset.delentry) { const id = t.dataset.delentry, e = state.entries.find(x => x.id === id); return askConfirm(`Excluir "${e?.desc || 'lançamento'}"?`, 'Todas as parcelas deste lançamento serão removidas.').then(ok => { if (!ok) return; state.entries = state.entries.filter(x => x.id !== id); persist('Lançamento excluído'); renderAll(); }); }
   if (t.id === 'addConc') {
     const date = document.getElementById('cDate').value, conta = document.getElementById('cConta').value;
     if (!date || conta.trim() === '') return toast('Informe data e saldo');
@@ -1311,7 +1333,7 @@ document.addEventListener('click', ev => {
     document.getElementById('cConta').value = ''; document.getElementById('cCx').value = ''; document.getElementById('cNote').value = '';
     persist('Saldo real salvo — projeção atualizada'); return renderAll();
   }
-  if (t.dataset.delconc) { if (!confirmDel()) return; state.conc = state.conc.filter(c => c.id !== t.dataset.delconc); persist('Conciliação removida'); return renderAll(); }
+  if (t.dataset.delconc) { const id = t.dataset.delconc; return askConfirm('Excluir este saldo real?', 'A projeção volta a ser calculada pela conciliação anterior.').then(ok => { if (!ok) return; state.conc = state.conc.filter(c => c.id !== id); persist('Conciliação removida'); renderAll(); }); }
   if (t.id === 'goToday') { const r = document.getElementById('todayRow'); if (r) { r.closest('details').open = true; r.scrollIntoView({ behavior: 'smooth', block: 'center' }); } return; }
   if (t.id === 'quickAdd') return setTab('lanc');
   if (t.id === 'quickConc') return setTab('conc');
