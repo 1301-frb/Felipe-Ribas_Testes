@@ -225,7 +225,17 @@ table.grid thead tr.m th.mstart{border-left:3px solid color-mix(in srgb,var(--te
 .planbox{border:1px solid var(--border);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--surface-2)}
 
 /* ---------- Gastos mensais: lista em cartões (celular) ---------- */
-.mlist{display:none}
+.mlist{display:block;max-width:860px}
+.tablewrap{margin-top:18px} .tablewrap > summary{list-style:none} .tablewrap > summary::-webkit-details-marker{display:none}
+.mnav{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;margin-bottom:6px}
+.mnav-mid{display:flex;flex-direction:column;align-items:center;gap:4px}
+.mnav-t{font-weight:800;font-size:1.15rem;letter-spacing:-.01em}
+#gmNow.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.mnav .lg{display:inline}
+.mskip{opacity:.55}
+.mcard .occ{font-size:.72rem;color:var(--accent);font-weight:700;border:none;background:none;padding:0;cursor:pointer;text-decoration:underline}
+.mgoto{margin-left:auto;font-size:.78rem}
+details.month > summary .mgoto{margin-left:0}
 .mgroup{margin:14px 0 6px;display:flex;justify-content:space-between;align-items:baseline;padding:0 4px}
 .mgroup b{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .mgroup span{font-size:.85rem;font-weight:700}
@@ -277,7 +287,7 @@ dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
   .bottom-nav button{line-height:1.1;justify-content:flex-start}
   .bottom-nav button.active{color:#2563eb;background:color-mix(in srgb,#2563eb 10%,var(--surface));border-color:#2563eb;font-weight:800;box-shadow:0 2px 8px color-mix(in srgb,#2563eb 25%,transparent)}
   .bottom-nav button.active .ic{transform:scale(1.15)}
-  .ltable{display:none} .mlist{display:block}
+  .tablewrap{display:none} .mnav .lg{display:none}
   .kpi .value{font-size:1.2rem}
   .kpis{grid-template-columns:1fr 1fr}
   .drow{grid-template-columns:56px minmax(0,1fr) max-content;grid-template-areas:"d chips bal" "d chips prov";padding:10px 12px;gap:4px 10px}
@@ -387,8 +397,11 @@ dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
 
   <!-- ================= GASTOS MENSAIS ================= -->
   <section class="view" id="v-gastos">
-    <div class="section-head cmdbar"><h2>Entradas e gastos mensais</h2><div class="spacer"></div>
-      </div>
+    <div class="cmdbar mnav">
+      <button class="btn" id="gmPrev" aria-label="Mês anterior">◀<span class="lg"> Anterior</span></button>
+      <div class="mnav-mid"><div class="mnav-t" id="gmTitle"></div><button class="btn sm" id="gmNow">📅 Mês atual</button></div>
+      <button class="btn" id="gmNext" aria-label="Próximo mês"><span class="lg">Próximo </span>▶</button>
+    </div>
     <details class="help"><summary>Como funciona (baseado na sua planilha)</summary>
       <ul>
         <li>Cada linha se repete <b>todo mês</b> no <b>dia</b> informado (coluna G da planilha). Dia 30/31 em mês curto vira o último dia do mês.</li>
@@ -400,8 +413,9 @@ dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
       </ul>
     </details>
     <div class="grid kpis" id="lineKpis"></div>
-    <div class="ltable" id="linesTable"></div>
     <div class="mlist" id="linesMobile"></div>
+    <details class="tablewrap"><summary class="btn sm">▦ Tabela completa (editar todas as linhas de uma vez)</summary>
+      <div class="ltable" id="linesTable" style="margin-top:10px"></div></details>
     <datalist id="groupsList"></datalist>
   </section>
 
@@ -795,6 +809,7 @@ function renderFluxo() {
     const rs = byM[M], pastM = M < curM, isCur = M === curM;
     const tin = rs.reduce((s, r) => s + r.inC, 0), tout = rs.reduce((s, r) => s + r.outC, 0), last = rs[rs.length - 1];
     html += `<details class="month" ${(fluxoExpand === 'all' || (!fluxoExpand && !pastM)) ? 'open' : ''} data-m="${M}"><summary><span class="chev">▶</span><span class="mname">${monthName(M)}</span>${pastM ? '<span class="badge">histórico</span>' : ''}${isCur ? '<span class="badge now">mês atual</span>' : ''}
+      <button class="btn sm mgoto" data-gomonth="${M}" title="Ver entradas e gastos deste mês">📋 Entradas e gastos ›</button>
       <span class="mstats"><span>Entradas <b class="num pos">${money(tin)}</b></span><span>Saídas <b class="num neg">${money(tout)}</b></span><span>Saldo final <b class="num ${last.bal < 0 ? 'neg' : ''}">${money(last.bal)}</b></span></span></summary>
       <div class="drow head"><div>Dia</div><div>Movimentos (clique para editar)</div><div class="r">Entradas</div><div class="r">Saídas</div><div class="r">Saldo conta</div><div class="r">Caixinha</div></div>`;
     for (const r of rs) {
@@ -1063,14 +1078,73 @@ function lineTotals() {
   const inc = sum(act.filter(l => l.kind === 'in')), out = sum(act.filter(l => l.kind === 'out'));
   return { inc, out, net: inc - out, card: sum(act.filter(l => l.kind === 'out' && l.mode === 'cartao')), prov: sum(act.filter(l => l.kind === 'out' && l.mode === 'provisao')) };
 }
+let gastosMonth = null; // mês exibido em "Entradas e gastos" (null = mês atual)
+function gmMonth() { return gastosMonth || todayStr().slice(0, 7); }
+/* valor de uma linha em um mês específico (considera parcelado, pontual, início/fim e alterações só daquele mês) */
+function lineMonthValue(L, M) {
+  const base = lineBase(L, M); if (base === null) return null;
+  const o = state.overrides[L.id + '|' + M] || {};
+  if (o.skip) return { v: 0, skip: true, edited: true };
+  return { v: o.value != null && o.value !== '' ? +o.value : base, edited: o.value != null || !!o.date, date: o.date || dateInMonth(M, L.day) };
+}
+/* lançamentos avulsos (não ligados a linha) que caem no mês M: conta/caixinha pela data, cartão pela fatura */
+function monthLooseEntries(M) {
+  const out = [];
+  for (const e of state.entries) {
+    if (e.lineId) continue; const n = Math.max(1, parseInt(e.n) || 1), parts = splitParcels(+e.value || 0, n);
+    for (let k = 0; k < n; k++) {
+      const d = e.mode === 'cartao' ? dateInMonth(addMonthsKey(invoiceMonthFor(e.date), k), state.settings.cardDue) : dateInMonth(addMonthsKey(e.date.slice(0, 7), k), P(e.date).d);
+      if (d.slice(0, 7) === M) out.push({ e, d, v: parts[k], k, n });
+    }
+  }
+  return out.sort((a, b) => a.d.localeCompare(b.d));
+}
 function renderLineKpis() {
-  const t = lineTotals();
+  const t = lineTotals(), M = gmMonth(), isNow = M === todayStr().slice(0, 7);
+  document.getElementById('gmTitle').textContent = monthName(M);
+  document.getElementById('gmNow').classList.toggle('on', isNow);
+  document.getElementById('gmNow').textContent = isNow ? '📅 Mês atual' : '↺ Voltar ao mês atual';
+  let mi = 0, mo = 0, mc = 0;
+  for (const l of state.lines) { if (!l.active) continue; const mv = lineMonthValue(l, M); if (!mv) continue; if (l.kind === 'in') mi += mv.v; else { mo += mv.v; if (l.mode === 'cartao') mc += mv.v; } }
+  for (const x of monthLooseEntries(M)) { if (x.e.mode === 'provisao') continue; if (x.e.kind === 'in') mi += x.v; else { mo += x.v; if (x.e.mode === 'cartao') mc += x.v; } }
   const kpi = (l, v, s, cls = '') => `<div class="card kpi"><div class="label">${l}</div><div class="value num ${cls}">${v}</div><div class="sub">${s}</div></div>`;
-  document.getElementById('lineKpis').innerHTML = kpi('Entradas / mês', money(t.inc), 'linhas ativas', 'pos') + kpi('Gastos fixos / mês', money(t.out), `${t.inc ? Math.round(t.out / t.inc * 100) : 0}% das entradas`, 'neg') +
-    kpi('Sobra mensal', money(t.net), `${t.inc ? Math.round(t.net / t.inc * 100) : 0}% das entradas`, t.net < 0 ? 'neg' : 'pos') + kpi('No cartão', money(t.card), 'vai para a fatura') +
+  const net = mi - mo;
+  document.getElementById('lineKpis').innerHTML = kpi('Entradas no mês', money(mi), monthName(M), 'pos') + kpi('Gastos no mês', money(mo), `${mi ? Math.round(mo / mi * 100) : 0}% das entradas`, 'neg') +
+    kpi('Sobra do mês', money(net), `${mi ? Math.round(net / mi * 100) : 0}% das entradas`, net < 0 ? 'neg' : 'pos') + kpi('No cartão (mês)', money(mc), 'previsto na fatura') +
     kpi('Reserva de emergência', money0(t.out * 6), `6 meses · 12 meses: ${money0(t.out * 12)}`);
   document.querySelectorAll('[data-pct]').forEach(e => { const l = state.lines.find(x => x.id === e.dataset.pct); e.textContent = t.inc && l ? (lineMonthly(l) / t.inc * 100).toFixed(1).replace('.', ',') + '%' : ''; });
   document.querySelectorAll('[data-gtot]').forEach(e => { const g = e.dataset.gtot.split('|'); e.textContent = money(state.lines.filter(l => l.active && l.kind === g[0] && (l.group || '—') === g[1]).reduce((s, l) => s + lineMonthly(l), 0)); });
+  renderMonthList();
+}
+/* lista do mês em cartões (celular e computador) */
+function renderMonthList() {
+  const M = gmMonth(), tt = lineTotals(); let m = '';
+  const pillsFor = (l, mv) => {
+    const parc = l.plan === 'parcelado', pont = l.plan === 'pontual';
+    let parcN = ''; if (parc && l.start) parcN = ` ${monthDiff(l.start, M) + 1}/${l.n}`;
+    return [mv && !mv.skip ? `<span class="pill">📅 ${fmtD(mv.date)}</span>` : '',
+      l.mode === 'cartao' ? '<span class="pill cartao">💳 cartão</span>' : l.mode === 'provisao' ? '<span class="pill provisao">🐷 provisão</span>' : '',
+      parc ? `<span class="pill parc">parcela${parcN}</span>` : '', pont ? '<span class="pill parc">📌 pontual</span>' : '',
+      mv && mv.skip ? '<span class="pill off">pulado neste mês</span>' : mv && mv.edited ? '<span class="pill parc">✎ alterado neste mês</span>' : '',
+      l.active ? '' : '<span class="pill off">desativada</span>', l.pay ? `<span>· ${esc(l.pay)}</span>` : ''].join('');
+  };
+  const card = (l, mv) => `<div class="mcard k-${l.kind} m-${l.mode} ${l.active ? '' : 'inactive'} ${mv ? '' : 'mskip'}" data-editline="${l.id}" role="button"><span class="bar"></span>
+      <div><div class="nm">${esc(l.name)}</div><div class="sub">${pillsFor(l, mv)}</div>${mv ? `<button class="occ" data-occ2="${l.id}|${M}">✎ mudar só em ${mShort(M)}</button>` : ''}</div>
+      <div class="val">${mv ? money(mv.v) : '—'}<small>${mv ? (l.plan === 'parcelado' ? `total ${money(+l.total)}` : l.kind === 'in' || !tt.inc ? '' : (mv.v / tt.inc * 100).toFixed(1).replace('.', ',') + '% da renda') : 'não ocorre'}</small></div><span class="chev">›</span></div>`;
+  for (const kind of ['in', 'out']) {
+    const ls = state.lines.filter(l => l.kind === kind), occ = ls.map(l => [l, l.active ? lineMonthValue(l, M) : lineMonthValue(l, M)]);
+    const tot = occ.filter(([l, mv]) => l.active && mv).reduce((s, [, mv]) => s + mv.v, 0);
+    m += `<div class="mkind"><h3>${kind === 'in' ? '⬆️ Entradas' : '⬇️ Gastos'} <span class="num ${kind === 'in' ? 'pos' : 'neg'}" style="font-size:.9rem">${money(tot)}</span></h3></div>`;
+    const here = occ.filter(([, mv]) => mv), away = occ.filter(([, mv]) => !mv);
+    for (const gname of [...new Set(here.map(([l]) => l.group || '—'))]) {
+      const gl = here.filter(([l]) => (l.group || '—') === gname);
+      m += `<div class="mgroup"><b>${esc(gname)}</b><span class="num">${money(gl.filter(([l]) => l.active).reduce((s, [, mv]) => s + mv.v, 0))}</span></div><div class="mcards">${gl.map(([l, mv]) => card(l, mv)).join('')}</div>`;
+    }
+    if (away.length) m += `<details style="margin-top:10px"><summary class="muted small" style="cursor:pointer">Não ocorrem em ${mShort(M)} (${away.length})</summary><div class="mcards" style="margin-top:6px">${away.map(([l]) => card(l, null)).join('')}</div></details>`;
+  }
+  const loose = monthLooseEntries(M);
+  if (loose.length) m += `<div class="mkind"><h3>🧾 Lançamentos avulsos <span class="num" style="font-size:.9rem">${money(loose.reduce((s, x) => s + (x.e.kind === 'in' ? -x.v : x.v), 0))}</span></h3></div><div class="mcards">${loose.map(x => `<div class="mcard k-${x.e.kind} m-${x.e.mode}" data-editentry="${x.e.id}" role="button"><span class="bar"></span><div><div class="nm">${esc(x.e.desc)}${x.n > 1 ? ` (${x.k + 1}/${x.n})` : ''}</div><div class="sub"><span class="pill">📅 ${fmtD(x.d)}</span>${x.e.mode === 'cartao' ? '<span class="pill cartao">💳 fatura</span>' : x.e.mode === 'provisao' ? '<span class="pill provisao">🐷 caixinha</span>' : ''}</div></div><div class="val">${x.e.kind === 'in' ? '+' : ''}${money(x.v)}</div><span class="chev">›</span></div>`).join('')}</div>`;
+  document.getElementById('linesMobile').innerHTML = m + `<p class="mhint">Toque numa conta para mudar em todos os meses, ou em "✎ mudar só em ${mShort(M)}" para alterar apenas este mês.</p>`;
 }
 function renderLines() {
   const groups = [...new Set(state.lines.map(l => l.group).filter(Boolean))];
@@ -1098,31 +1172,6 @@ function renderLines() {
     }
   }
   document.getElementById('linesTable').innerHTML = h;
-  // versão celular: cartões tocáveis (abre o editor completo da linha)
-  const tt = lineTotals(); let m = '';
-  for (const kind of ['in', 'out']) {
-    const ls = state.lines.filter(l => l.kind === kind), tot = kind === 'in' ? tt.inc : tt.out;
-    m += `<div class="mkind"><h3>${kind === 'in' ? '⬆️ Entradas' : '⬇️ Gastos'} <span class="num ${kind === 'in' ? 'pos' : 'neg'}" style="font-size:.9rem">${money(tot)}</span></h3></div>`;
-    const groupsK = [...new Set(ls.map(l => l.group || '—'))];
-    for (const gname of groupsK) {
-      const gl = ls.filter(l => (l.group || '—') === gname);
-      m += `<div class="mgroup"><b>${esc(gname)}</b><span class="num">${money(gl.filter(l => l.active).reduce((s, l) => s + lineMonthly(l), 0))}</span></div><div class="mcards">`;
-      for (const l of gl) {
-        const parc = l.plan === 'parcelado', pont = l.plan === 'pontual', pct = tt.inc ? (lineMonthly(l) / tt.inc * 100).toFixed(1).replace('.', ',') + '%' : '';
-        const pills = [pont ? `<span class="pill parc">📌 pontual · ${l.start ? fmtDY(dateInMonth(l.start, l.day)) : ''}</span>` : `<span class="pill">📅 dia ${l.day}</span>`,
-          l.mode === 'cartao' ? '<span class="pill cartao">💳 cartão</span>' : l.mode === 'provisao' ? '<span class="pill provisao">🐷 provisão</span>' : '',
-          parc ? `<span class="pill parc">${l.n}× · ${mShort(l.start || todayStr().slice(0, 7))}–${mShort(addMonthsKey(l.start || todayStr().slice(0, 7), (+l.n || 1) - 1))}</span>` : '',
-          !parc && !pont && (l.start || l.end) ? `<span class="pill">${l.start ? 'de ' + mShort(l.start) : ''}${l.end ? ' até ' + mShort(l.end) : ''}</span>` : '',
-          l.active ? '' : '<span class="pill off">desativada</span>',
-          l.pay ? `<span>· ${esc(l.pay)}</span>` : ''].join('');
-        m += `<div class="mcard k-${l.kind} m-${l.mode} ${l.active ? '' : 'inactive'}" data-editline="${l.id}" role="button"><span class="bar"></span>
-          <div><div class="nm">${esc(l.name)}</div><div class="sub">${pills}</div></div>
-          <div class="val">${money(pont ? +l.value : lineMonthly(l))}<small>${parc ? `total ${money(+l.total)}` : pont ? 'uma vez' : pct + ' da renda'}</small></div><span class="chev">›</span></div>`;
-      }
-      m += `</div>`;
-    }
-  }
-  document.getElementById('linesMobile').innerHTML = m + `<p class="mhint">Toque numa conta para editar valor, dia, forma de pagamento ou parcelar (valor total em X vezes).</p>`;
   renderLineKpis();
 }
 
@@ -1301,7 +1350,7 @@ function askConfirm(title, msg) {
    7) EVENTOS
    ============================================================ */
 document.addEventListener('click', ev => {
-  const t = ev.target.closest('button,a,.chip,[data-tab],[data-gc],[data-editline]'); if (!t) return;
+  const t = ev.target.closest('button,a,.chip,[data-tab],[data-gc],[data-editline],[data-editentry]'); if (!t) return;
   if (t.dataset.tab) return setTab(t.dataset.tab);
   if (t.dataset.gc) { const i = t.dataset.gc.lastIndexOf('|'); return gridCellClick(t.dataset.gc.slice(0, i), t.dataset.gc.slice(i + 1)); }
   if (t.dataset.editline) { if (dlg.open) dlg.close(); return editLine(t.dataset.editline); }
@@ -1355,6 +1404,10 @@ document.addEventListener('click', ev => {
   }
   if (t.dataset.delconc) { const id = t.dataset.delconc; return askConfirm('Excluir este saldo real?', 'A projeção volta a ser calculada pela conciliação anterior.').then(ok => { if (!ok) return; state.conc = state.conc.filter(c => c.id !== id); persist('Conciliação removida'); renderAll(); }); }
   if (t.id === 'goToday') { const r = document.getElementById('todayRow'); if (r) { r.closest('details').open = true; r.scrollIntoView({ behavior: 'smooth', block: 'center' }); } return; }
+  if (t.id === 'gmPrev' || t.id === 'gmNext') { gastosMonth = addMonthsKey(gmMonth(), t.id === 'gmPrev' ? -1 : 1); renderLineKpis(); return window.scrollTo(0, 0); }
+  if (t.id === 'gmNow') { gastosMonth = null; return renderLineKpis(); }
+  if (t.dataset.gomonth) { ev.preventDefault(); gastosMonth = t.dataset.gomonth; return setTab('gastos'); }
+  if (t.dataset.occ2) { ev.stopPropagation(); const [id, M] = t.dataset.occ2.split('|'); return editLineOccurrence(id, M); }
   if (t.id === 'expandAll' || t.id === 'collapseAll') { fluxoExpand = t.id === 'expandAll' ? 'all' : 'none'; document.querySelectorAll('#days details.month').forEach(d => d.open = fluxoExpand === 'all'); return; }
   if (t.id === 'quickAdd') return setTab('lanc');
   if (t.id === 'quickConc') return setTab('conc');
