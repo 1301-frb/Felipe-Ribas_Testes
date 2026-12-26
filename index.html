@@ -77,6 +77,8 @@ section.view{display:none} section.view.active{display:block}
 .kpi .label{font-size:.78rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .kpi .value{font-size:1.45rem;font-weight:700;letter-spacing:-.02em;margin-top:2px}
 .kpi .sub{font-size:.78rem;color:var(--muted)}
+.kpi.tap{cursor:pointer} .kpi.tap:active{transform:scale(.98)} .kpi .kgo{color:var(--accent);font-size:1.1em}
+.linkbtn{background:none;border:none;padding:0;color:var(--accent);font:inherit;text-align:left;cursor:pointer;text-decoration:underline}
 .kpi.acc{grid-column:1/-1;border:2px solid var(--accent,#4f46e5);background:color-mix(in srgb,var(--accent,#4f46e5) 7%,var(--surface))} .kpi.acc .value{font-size:1.9rem}
 .banner{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--card-soft);border:1px solid color-mix(in srgb,var(--card) 35%,transparent);margin-bottom:14px;font-size:.9rem}
 details.help{margin:4px 0 12px;font-size:.88rem;color:var(--muted)}
@@ -519,7 +521,7 @@ dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn sm primary" data-savehtml="1">⬇ Salvar HTML (com dados)</button>
           <button class="btn sm" id="exportJson">Exportar JSON</button>
-          <span class="tiny muted" title="Se não for a versão mais nova, feche e abra o app de novo">Versão do app: <b>26</b></span> <label class="btn sm">Importar (JSON ou HTML salvo)<input type="file" id="importJson" accept=".json,.html,.htm,application/json,text/html" hidden></label>
+          <span class="tiny muted" title="Se não for a versão mais nova, feche e abra o app de novo">Versão do app: <b>27</b></span> <label class="btn sm">Importar (JSON ou HTML salvo)<input type="file" id="importJson" accept=".json,.html,.htm,application/json,text/html" hidden></label>
           <button class="btn sm danger" id="resetData">Restaurar exemplo da planilha</button>
         </div>
         <p class="hint">Dica: no celular, salve o HTML no Drive/iCloud e abra pelo navegador. Os dados de cada aparelho ficam no navegador dele; para levar de um para outro, use "Salvar HTML" e abra o arquivo no outro aparelho.</p>
@@ -601,7 +603,7 @@ const monthName = key => { const [y, m] = key.split('-').map(Number); const s = 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const money = v => v == null || isNaN(v) ? '—' : BRL.format(v);
 const money0 = v => v == null || isNaN(v) ? '—' : BRL.format(Math.round(v)).replace(/,00$/, '');
-const APP_VER = 26;   // número da versão (aparece no topo e em Ajustes)
+const APP_VER = 27;   // número da versão (aparece no topo e em Ajustes)
 const toInput = v => (v == null || v === '' ? '' : (+v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 /* campos de dinheiro: digitar 3888 vira 38,88 (os números entram pelos centavos, como na maquininha) */
 const isMoneyInput = el => el && el.tagName === 'INPUT' && el.getAttribute('inputmode') === 'decimal' && el.dataset.s !== 'yieldPct';
@@ -1197,6 +1199,32 @@ function monthLooseEntries(M) {
   }
   return out.sort((a, b) => a.d.localeCompare(b.d));
 }
+/* o que compõe cada card do resumo (mesmas contas do card) */
+function kpiItems(M) {
+  const it = [];
+  for (const l of state.lines) { if (!l.active) continue; const mv = lineMonthValue(l, M); if (!mv || !mv.v) continue; it.push({ t: 'line', id: l.id, name: l.name, sub: `${l.group || ''}${mv.edited ? ' · alterado neste mês' : ''}`, v: mv.v, kind: l.kind, mode: l.mode, date: l.mode === 'cartao' ? '' : mv.date }); }
+  for (const x of monthLooseEntries(M)) { if (x.e.mode === 'provisao') continue; it.push({ t: 'entry', id: x.e.id, name: x.e.desc + (x.n > 1 ? ` (${x.k + 1}/${x.n})` : ''), sub: 'lançamento avulso', v: x.v, kind: x.e.kind, mode: x.e.mode, date: x.e.mode === 'cartao' ? '' : x.d }); }
+  return it;
+}
+function showKpiList(which) {
+  const M = gmMonth(), all = kpiItems(M), sum = a => a.reduce((s, i) => s + i.v, 0);
+  const row = i => `<tr><td><button class="linkbtn" data-kitem="${i.t}|${i.id}">${esc(i.name)}</button><div class="tiny muted">${esc(i.sub)}${i.date ? ' · ' + fmtDY(i.date) : ''}</div></td><td class="r num">${money(i.v)}</td></tr>`;
+  const table = (a, extraRow = '', extraV = 0) => `<table class="simple"><tbody>${extraRow}${a.map(row).join('')}<tr><td><b>Total</b></td><td class="r num"><b>${money(sum(a) + extraV)}</b></td></tr></tbody></table>`;
+  const hint = '<p class="muted small" style="margin:0 0 8px">Toque num item para alterar: <b>só este mês</b> ou <b>todos os meses</b>.</p>';
+  const card = all.filter(i => i.kind === 'out' && i.mode === 'cartao');
+  if (which === 'in') return openDialog(`Entradas — ${monthName(M)}`, hint + table(all.filter(i => i.kind === 'in')), [['Fechar', 'primary', () => { }]]);
+  if (which === 'card') return openDialog(`No cartão — ${monthName(M)}`, hint + table(card), [['Fechar', 'primary', () => { }]]);
+  const fora = all.filter(i => i.kind === 'out' && i.mode !== 'cartao');
+  const cardRow = `<tr><td><button class="linkbtn" data-kpi="card"><b>💳 Cartão de crédito ›</b></button><div class="tiny muted">${card.length} itens · toque para abrir</div></td><td class="r num">${money(sum(card))}</td></tr>`;
+  openDialog(`Gastos — ${monthName(M)}`, hint + table(fora, cardRow, sum(card)), [['Fechar', 'primary', () => { }]]);
+}
+/* alterar um item: só este mês ou todos os meses */
+function editKpiItem(t, id) {
+  if (t === 'entry') return editEntry(id);
+  const L = state.lines.find(l => l.id === id), M = gmMonth(); if (!L) return;
+  openDialog(`Alterar: ${L.name}`, `<p class="muted small" style="margin:0">Onde aplicar a alteração?</p>`,
+    [['Cancelar', '', () => { }], [`Só ${mShort(M)}`, '', () => { editLineOccurrence(id, M); return false; }], ['Todos os meses', 'primary', () => { editLine(id); return false; }]]);
+}
 function renderLineKpis() {
   const t = lineTotals(), M = gmMonth(), isNow = M === todayStr().slice(0, 7);
   document.getElementById('gmTitle').textContent = monthName(M);
@@ -1205,13 +1233,13 @@ function renderLineKpis() {
   let mi = 0, mo = 0, mc = 0;
   for (const l of state.lines) { if (!l.active) continue; const mv = lineMonthValue(l, M); if (!mv) continue; if (l.kind === 'in') mi += mv.v; else { mo += mv.v; if (l.mode === 'cartao') mc += mv.v; } }
   for (const x of monthLooseEntries(M)) { if (x.e.mode === 'provisao') continue; if (x.e.kind === 'in') mi += x.v; else { mo += x.v; if (x.e.mode === 'cartao') mc += x.v; } }
-  const kpi = (l, v, s, cls = '') => `<div class="card kpi"><div class="label">${l}</div><div class="value num ${cls}">${v}</div><div class="sub">${s}</div></div>`;
+  const kpi = (l, v, s, cls = '', k = '') => `<div class="card kpi ${k ? 'tap' : ''}" ${k ? `data-kpi="${k}" role="button" tabindex="0"` : ''}><div class="label">${l}${k ? ' <span class="kgo">›</span>' : ''}</div><div class="value num ${cls}">${v}</div><div class="sub">${s}${k ? ' · toque para ver' : ''}</div></div>`;
   const net = mi - mo;
   // saldo acumulado: saldo projetado da conta no último dia do mês (partindo da última conciliação)
   const mRows = calc.rows.filter(r => r.date.slice(0, 7) === M), endR = mRows[mRows.length - 1];
   const accHTML = endR ? `<div class="card kpi acc"><div class="label">💰 Saldo acumulado</div><div class="value num ${endR.bal < 0 ? 'neg' : ''}">${money(endR.bal)}</div><div class="sub">na conta em ${fmtDY(endR.date)}${endR.prov ? ` · + caixinha ${money(endR.prov)}` : ''}${endR.past ? '' : ' (previsto)'}</div></div>` : '';
-  document.getElementById('lineKpis').innerHTML = accHTML + kpi('Entradas no mês', money(mi), monthName(M), 'pos') + kpi('Gastos no mês', money(mo), `${mi ? Math.round(mo / mi * 100) : 0}% das entradas`, 'neg') +
-    kpi('Sobra do mês', money(net), `${mi ? Math.round(net / mi * 100) : 0}% das entradas`, net < 0 ? 'neg' : 'pos') + kpi('No cartão (mês)', money(mc), 'previsto na fatura') +
+  document.getElementById('lineKpis').innerHTML = accHTML + kpi('Entradas no mês', money(mi), monthName(M), 'pos', 'in') + kpi('Gastos no mês', money(mo), `${mi ? Math.round(mo / mi * 100) : 0}% das entradas`, 'neg', 'out') +
+    kpi('Sobra do mês', money(net), `${mi ? Math.round(net / mi * 100) : 0}% das entradas`, net < 0 ? 'neg' : 'pos') + kpi('No cartão (mês)', money(mc), 'previsto na fatura', '', 'card') +
     kpi('Reserva de emergência', money0(t.out * 6), `6 meses · 12 meses: ${money0(t.out * 12)}`);
   document.querySelectorAll('[data-pct]').forEach(e => { const l = state.lines.find(x => x.id === e.dataset.pct); e.textContent = t.inc && l ? (lineMonthly(l) / t.inc * 100).toFixed(1).replace('.', ',') + '%' : ''; });
   document.querySelectorAll('[data-gtot]').forEach(e => { const g = e.dataset.gtot.split('|'); e.textContent = money(state.lines.filter(l => l.active && l.kind === g[0] && (l.group || '—') === g[1]).reduce((s, l) => s + lineMonthly(l), 0)); });
@@ -1402,7 +1430,7 @@ function openDialog(title, body, buttons) {
   document.getElementById('dlgBody').innerHTML = body;
   const foot = document.getElementById('dlgFoot'); foot.innerHTML = '';
   for (const [label, cls, fn] of buttons) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + cls; b.textContent = label; b.onclick = () => { if (fn() !== false) dlg.close(); }; foot.appendChild(b); }
-  dlg.showModal();
+  if (!dlg.open) dlg.showModal();
 }
 function editLineOccurrence(lineId, M) {
   const L = state.lines.find(l => l.id === lineId); if (!L) return;
@@ -1455,7 +1483,9 @@ function askConfirm(title, msg) {
    7) EVENTOS
    ============================================================ */
 document.addEventListener('click', ev => {
-  const t = ev.target.closest('button,a,.chip,[data-tab],[data-gc],[data-editline],[data-editentry],[data-fattoggle]'); if (!t) return;
+  const t = ev.target.closest('button,a,.chip,[data-tab],[data-gc],[data-editline],[data-editentry],[data-fattoggle],[data-kpi]'); if (!t) return;
+  if (t.dataset.kpi) return showKpiList(t.dataset.kpi);
+  if (t.dataset.kitem) { const [k, id] = t.dataset.kitem.split('|'); return editKpiItem(k, id); }
   if (t.dataset.fattoggle) { state.settings.gridFatOpen = !state.settings.gridFatOpen; persist(); return renderPlanilha(); }
   if (t.dataset.tab) return setTab(t.dataset.tab);
   if (t.dataset.gc) { const i = t.dataset.gc.lastIndexOf('|'); return gridCellClick(t.dataset.gc.slice(0, i), t.dataset.gc.slice(i + 1)); }
