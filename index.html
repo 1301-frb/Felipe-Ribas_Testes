@@ -519,7 +519,7 @@ dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn sm primary" data-savehtml="1">⬇ Salvar HTML (com dados)</button>
           <button class="btn sm" id="exportJson">Exportar JSON</button>
-          <span class="tiny muted" title="Se não for a versão mais nova, feche e abra o app de novo">Versão do app: <b>24</b></span> <label class="btn sm">Importar (JSON ou HTML salvo)<input type="file" id="importJson" accept=".json,.html,.htm,application/json,text/html" hidden></label>
+          <span class="tiny muted" title="Se não for a versão mais nova, feche e abra o app de novo">Versão do app: <b>25</b></span> <label class="btn sm">Importar (JSON ou HTML salvo)<input type="file" id="importJson" accept=".json,.html,.htm,application/json,text/html" hidden></label>
           <button class="btn sm danger" id="resetData">Restaurar exemplo da planilha</button>
         </div>
         <p class="hint">Dica: no celular, salve o HTML no Drive/iCloud e abra pelo navegador. Os dados de cada aparelho ficam no navegador dele; para levar de um para outro, use "Salvar HTML" e abra o arquivo no outro aparelho.</p>
@@ -601,7 +601,17 @@ const monthName = key => { const [y, m] = key.split('-').map(Number); const s = 
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const money = v => v == null || isNaN(v) ? '—' : BRL.format(v);
 const money0 = v => v == null || isNaN(v) ? '—' : BRL.format(Math.round(v)).replace(/,00$/, '');
-const toInput = v => (v == null || v === '' ? '' : (+v).toFixed(2).replace('.', ','));
+const APP_VER = 25;   // número da versão (aparece no topo e em Ajustes)
+const toInput = v => (v == null || v === '' ? '' : (+v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+/* campos de dinheiro: digitar 3888 vira 38,88 (os números entram pelos centavos, como na maquininha) */
+const isMoneyInput = el => el && el.tagName === 'INPUT' && el.getAttribute('inputmode') === 'decimal' && el.dataset.s !== 'yieldPct';
+document.addEventListener('input', ev => {
+  const el = ev.target; if (!isMoneyInput(el)) return;
+  const dg = el.value.replace(/\D/g, '').replace(/^0+/, '');
+  el.value = dg ? toInput(+dg / 100) : '';
+  try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) { }
+}, true);
+document.addEventListener('focusin', ev => { const el = ev.target; if (isMoneyInput(el) && el.value) setTimeout(() => { try { el.select(); } catch (e) { } }, 0); });
 /* aceita "1.234,56", "1234,56", "1234.56", "R$ 1.234" */
 function parseMoney(s) {
   if (typeof s === 'number') return s;
@@ -810,7 +820,7 @@ function renderAll(opts = {}) {
   calc = compute();
   applyTheme();
   const now = new Date();
-  document.getElementById('todayPill').innerHTML = `Hoje · ${now.toLocaleDateString('pt-BR')}<small>${now.toLocaleDateString('pt-BR', { weekday: 'long' })}</small>`;
+  document.getElementById('todayPill').innerHTML = `Hoje · ${now.toLocaleDateString('pt-BR')}<small>${now.toLocaleDateString('pt-BR', { weekday: 'long' })} · versão ${APP_VER}</small>`;
   document.querySelectorAll('.js-close').forEach(e => e.textContent = state.settings.cardClose);
   document.querySelectorAll('.js-due').forEach(e => e.textContent = state.settings.cardDue);
   renderFluxo(); renderPlanilha();
