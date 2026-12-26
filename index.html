@@ -519,7 +519,7 @@ dialog.confirm{width:min(360px,90vw);text-align:center;padding:22px 20px 18px}
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn sm primary" data-savehtml="1">⬇ Salvar HTML (com dados)</button>
           <button class="btn sm" id="exportJson">Exportar JSON</button>
-          <span class="tiny muted" title="Se não for a versão mais nova, feche e abra o app de novo">Versão do app: <b>23</b></span> <label class="btn sm">Importar (JSON ou HTML salvo)<input type="file" id="importJson" accept=".json,.html,.htm,application/json,text/html" hidden></label>
+          <span class="tiny muted" title="Se não for a versão mais nova, feche e abra o app de novo">Versão do app: <b>24</b></span> <label class="btn sm">Importar (JSON ou HTML salvo)<input type="file" id="importJson" accept=".json,.html,.htm,application/json,text/html" hidden></label>
           <button class="btn sm danger" id="resetData">Restaurar exemplo da planilha</button>
         </div>
         <p class="hint">Dica: no celular, salve o HTML no Drive/iCloud e abra pelo navegador. Os dados de cada aparelho ficam no navegador dele; para levar de um para outro, use "Salvar HTML" e abra o arquivo no outro aparelho.</p>
@@ -1089,15 +1089,30 @@ function editLine(id, kindForNew) {
       persist(isNew ? 'Linha criada' : 'Linha salva'); renderAll();
     }]]);
   if (plan === 'pontual') document.getElementById('leDay').closest('label').hidden = true;
+  if (isNew) lineCardDefaults();
   updateLinePreview();
   if (isNew) setTimeout(() => document.getElementById('leName').focus(), 50);
+}
+/* próxima fatura em aberto (a que recebe uma compra feita hoje) */
+function nextInvoice() { const M = invoiceMonthFor(todayStr()); return { M, due: dateInMonth(M, state.settings.cardDue) }; }
+/* gasto no cartão: datas já vêm na próxima fatura */
+function lineCardDefaults() {
+  const card = document.getElementById('leMode').value === 'cartao', lab = document.querySelector('#leDateO')?.closest('label');
+  if (lab) lab.firstChild.textContent = card ? 'Fatura (vencimento)' : 'Data';
+  if (!card) return;
+  const ni = nextInvoice();
+  document.getElementById('leDay').value = state.settings.cardDue;
+  document.getElementById('leDateO').value = ni.due;
+  document.getElementById('leStartP').value = ni.M;
+  if (!document.getElementById('leStart').value) document.getElementById('leStart').value = ni.M;
 }
 function updateLinePreview() {
   const el = document.getElementById('lePrev'); if (!el) return;
   const p = document.querySelector('#lePlan .on').dataset.plan, day = document.getElementById('leDay').value || 1;
   if (p === 'pontual') {
     const v = parseMoney(document.getElementById('leValueO').value), d = document.getElementById('leDateO').value;
-    el.innerHTML = d ? `<b>${money(v)}</b> uma única vez, em <b>${fmtDY(d)}</b> (${WD[dow(d)]}). Não se repete nos outros meses.` : 'Informe o valor e a data.';
+    const card = document.getElementById('leMode').value === 'cartao';
+    el.innerHTML = !d ? 'Informe o valor e a data.' : card ? `<b>${money(v)}</b> uma única vez, na <b>fatura que vence ${fmtDY(dateInMonth(d.slice(0, 7), state.settings.cardDue))}</b>. Não se repete nos outros meses.` : `<b>${money(v)}</b> uma única vez, em <b>${fmtDY(d)}</b> (${WD[dow(d)]}). Não se repete nos outros meses.`;
   } else if (p === 'parcelado') {
     const t = parseMoney(document.getElementById('leTotal').value), n = Math.max(1, parseInt(document.getElementById('leN').value) || 1), s0 = document.getElementById('leStartP').value;
     el.innerHTML = t && s0 ? `<b>${n}× de ${money(splitParcels(t, n)[0])}</b> no dia ${day}, de <b>${mShort(s0)}</b> até <b>${mShort(addMonthsKey(s0, n - 1))}</b>. Total ${money(t)}.` : 'Informe o valor total, as vezes e o 1º mês.';
@@ -1515,6 +1530,7 @@ document.addEventListener('input', ev => { const fr = ev.target.closest('[data-f
 document.addEventListener('change', ev => {
   const t = ev.target;
   const fr = t.closest('[data-form]'); if (fr) updatePreview(fr.dataset.form);
+  if (t.id === 'leMode') lineCardDefaults();
   if (t.closest && t.closest('#lineEd')) updateLinePreview();
   if (t.id === 'gHideCols') { state.settings.gridHideCols = t.checked; persist(); gridScrollToday = true; renderPlanilha(); }
   if (t.id === 'gHideZero') { state.settings.gridHideZero = t.checked; persist(); renderPlanilha(); }
